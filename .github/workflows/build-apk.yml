@@ -1,0 +1,85 @@
+# Baut automatisch die Android-App (APK) für NoobMAIN Slush Runner.
+# Läuft bei jedem Hochladen auf "main" und lässt sich unter "Actions" auch per Knopf starten.
+# Ergebnis: unter "Releases" → Datei Slush-Runner.apk
+# Fester Download-Link: https://github.com/<DEIN-NAME>/<REPO>/releases/latest/download/Slush-Runner.apk
+
+name: APK bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dateien holen
+        uses: actions/checkout@v4
+
+      - name: Node einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Java einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: App-Projekt erstellen
+        run: |
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          REPO="${GITHUB_REPOSITORY#*/}"
+          GAME_URL="https://${OWNER}.github.io/${REPO}/"
+          echo "Spiel-Adresse: $GAME_URL"
+          mkdir -p app/www app/assets
+          cp index.html app.js config.js manifest.json sw.js title.jpg logo.jpg game-logo.png app/www/
+          cp -r icons vendor app/www/
+          cp icons/icon-1024.png app/assets/icon-only.png
+          cp icons/icon-foreground-1024.png app/assets/icon-foreground.png
+          cd app
+          npm init -y > /dev/null
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          # Die App lädt immer die aktuelle Version des Spiels von GitHub Pages.
+          # So musst du die APK nur einmal verteilen – Änderungen am Spiel kommen automatisch.
+          cat > capacitor.config.json <<EOF
+          {
+            "appId": "com.pakluma.slushrun",
+            "appName": "Slush Runner",
+            "webDir": "www",
+            "server": {
+              "url": "${GAME_URL}",
+              "allowNavigation": ["*.github.io", "*.supabase.co", "twitch.tv", "*.twitch.tv"]
+            },
+            "android": { "backgroundColor": "#140c33" }
+          }
+          EOF
+          npx cap add android
+
+      - name: App-Symbol einsetzen
+        continue-on-error: true
+        working-directory: app
+        run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#140c33' --iconBackgroundColorDark '#140c33' --splashBackgroundColor '#140c33' --splashBackgroundColorDark '#140c33'
+
+      - name: APK bauen
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Slush-Runner.apk"
+
+      - name: APK unter "Releases" bereitstellen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-${{ github.run_number }}
+          name: Slush Runner App (Build ${{ github.run_number }})
+          body: |
+            Android-App für NoobMAIN Slush Runner.
+            Installieren: Datei aufs Handy laden, öffnen und "Installation aus unbekannten Quellen" erlauben.
+          files: Slush-Runner.apk
+          make_latest: true
