@@ -243,7 +243,7 @@ bladeMat.onBeforeCompile = sh => {
       float hh = position.y / ${BLADE_H.toFixed(2)};
       vec4 ip = instanceMatrix[3];
       float sw = sin(uTime * 2.1 + ip.x * 0.6 + ip.z * 1.7) + 0.5 * sin(uTime * 3.7 + ip.x * 1.3);
-      transformed.x += sw * 0.05 * hh * hh;`)
+      transformed.x += sw * 0.028 * hh * hh;`)
     .replace('#include <project_vertex>', `vec4 mvPosition = vec4(transformed, 1.0);
       mvPosition = instanceMatrix * mvPosition;
       mvPosition.x = mod(mvPosition.x - uScroll - (${XMIN.toFixed(1)}), ${SPAN.toFixed(1)}) + (${XMIN.toFixed(1)});
@@ -368,188 +368,184 @@ for (let i = 0; i < 16; i++) {
 }
 
 /* ============================================================
-   Slush – Jack Russell Terrier (realistischer, mit Gang-Animation)
+   Slush – Jack Russell Terrier (niedlich, weich animiert)
    ============================================================ */
-const DOGC = { white: 0xf4f1ea, tan: 0xa9581f, tanD: 0x7a3d14, nose: 0x141012, eye: 0x2a1609, pink: 0xe8798f, collar: 0xff5fa8, gold: 0xffcf3a };
-const dog = { root: new THREE.Group(), ph: 0, t: 0, ear: [{ a: 0, v: 0 }, { a: 0, v: 0 }], tail: [], tailA: [0, 0, 0], prevY: 0.62, deadT: 0, land: 0, wasGround: true, legs: {} };
+const DOGC = { white: 0xfaf7f0, tan: 0xb8642b, tanD: 0x8a4519, nose: 0x161012, eye: 0x24140a, pink: 0xf07f98, collar: 0xff5fa8, gold: 0xffcf3a };
+const dog = { root: new THREE.Group(), ph: 0, t: 0, ear: [{ a: -0.55, v: 0 }, { a: -0.55, v: 0 }], tail: [], vyS: 0, prevY: 0.62, deadT: 0, land: 0, wasGround: true, legs: {} };
 (function buildDog(){
-  const fur = (c, b) => new THREE.MeshStandardMaterial({ color: c, map: furTex, bumpMap: furTex, bumpScale: b, roughness: 0.92 });
-  const W = fur(DOGC.white, 0.6), T = fur(DOGC.tan, 0.6), TD = fur(DOGC.tanD, 0.5);
-  const NOSE = new THREE.MeshStandardMaterial({ color: DOGC.nose, roughness: 0.35 });
-  const EYE = new THREE.MeshStandardMaterial({ color: DOGC.eye, roughness: 0.12, metalness: 0.1 });
-  const E = (sx, sy, sz) => { const g = new THREE.SphereGeometry(1, 26, 18); g.scale(sx, sy, sz); return g; };
+  // Plüsch-Fell: weicher Schimmer an den Rändern
+  const fur = c => new THREE.MeshPhysicalMaterial({ color: c, map: furTex, roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.6 });
+  const W = fur(DOGC.white), T = fur(DOGC.tan), TD = fur(DOGC.tanD);
+  const NOSE = new THREE.MeshPhysicalMaterial({ color: DOGC.nose, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.2 });
+  const EYE = new THREE.MeshPhysicalMaterial({ color: DOGC.eye, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const SHINE = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const E = (sx, sy, sz) => { const g = new THREE.SphereGeometry(1, 28, 20); g.scale(sx, sy, sz); return g; };
   const add = (parent, geo, mat, p, r) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; if (p) m.position.set(...p); if (r) m.rotation.set(...r); parent.add(m); return m; };
   const root = dog.root; scene.add(root);
   const body = new THREE.Group(); body.position.y = 0.62; root.add(body); dog.body = body;
-  // Rumpf (Mitte)
-  add(body, E(0.3, 0.19, 0.175), W, [0, 0, 0]);
-  add(body, E(0.28, 0.11, 0.183), T, [-0.06, 0.095, 0], [0, 0, 0.04]);          // brauner Sattel
-  // Hinterteil (eigene Gruppe → Rücken kann sich beugen)
-  const rear = new THREE.Group(); rear.position.set(-0.22, 0.01, 0); body.add(rear); dog.rear = rear;
-  add(rear, E(0.21, 0.205, 0.185), W, [-0.04, 0, 0]);
-  add(rear, E(0.16, 0.16, 0.191), T, [-0.08, 0.065, 0]);                        // brauner Fleck am Po
-  // Brust / Schultern
-  const front = new THREE.Group(); front.position.set(0.2, 0, 0); body.add(front); dog.front = front;
-  add(front, E(0.21, 0.235, 0.18), W, [0.05, -0.01, 0]);
-  add(front, E(0.12, 0.16, 0.12), W, [0.17, -0.06, 0], [0, 0, 0.3]);            // Vorbrust
-  // Hals + Halsband
-  add(front, new THREE.CylinderGeometry(0.105, 0.15, 0.26, 18), W, [0.19, 0.15, 0], [0, 0, -0.8]);
-  add(front, new THREE.CylinderGeometry(0.128, 0.134, 0.05, 28, 1, true), new THREE.MeshStandardMaterial({ color: DOGC.collar, roughness: 0.5, side: THREE.DoubleSide }), [0.17, 0.11, 0], [0, 0, -0.8]);
-  add(front, new THREE.CylinderGeometry(0.028, 0.028, 0.01, 18), new THREE.MeshStandardMaterial({ color: DOGC.gold, metalness: 0.85, roughness: 0.25 }), [0.25, 0.02, 0], [Math.PI / 2, 0, 0]);
-  // Kopf
-  const head = new THREE.Group(); head.position.set(0.31, 0.29, 0); front.add(head); dog.head = head;
-  add(head, E(0.145, 0.13, 0.12), T, [0, 0, 0]);
-  add(head, E(0.1, 0.07, 0.11), W, [0.07, -0.065, 0]);                          // helle Wangen / Kinn
-  const muz = new THREE.CylinderGeometry(0.052, 0.078, 0.17, 20); muz.rotateZ(-Math.PI / 2);
-  add(head, muz, W, [0.165, -0.045, 0]);
-  add(head, E(0.058, 0.05, 0.057), W, [0.245, -0.04, 0]);
-  add(head, E(0.034, 0.027, 0.04), NOSE, [0.298, -0.024, 0]);
-  add(head, E(0.12, 0.022, 0.033), W, [0.075, 0.112, 0], [0, 0, -0.42]);       // weiße Blesse
-  const jaw = new THREE.Group(); jaw.position.set(0.08, -0.095, 0); head.add(jaw); dog.jaw = jaw;
-  add(jaw, E(0.1, 0.028, 0.055), W, [0.09, -0.004, 0]);
-  dog.tongue = add(jaw, E(0.05, 0.012, 0.034), new THREE.MeshStandardMaterial({ color: DOGC.pink, roughness: 0.4 }), [0.12, -0.022, 0], [0, 0, -0.25]);
+  // runder Körper
+  add(body, E(0.31, 0.21, 0.19), W, [0, 0, 0]);
+  add(body, E(0.27, 0.12, 0.198), T, [-0.07, 0.1, 0], [0, 0, 0.05]);           // brauner Sattel
+  const rear = new THREE.Group(); rear.position.set(-0.21, 0.0, 0); body.add(rear); dog.rear = rear;
+  add(rear, E(0.2, 0.21, 0.195), W, [-0.04, 0, 0]);
+  add(rear, E(0.15, 0.16, 0.202), T, [-0.08, 0.07, 0]);                         // brauner Fleck am Po
+  const front = new THREE.Group(); front.position.set(0.19, 0, 0); body.add(front); dog.front = front;
+  add(front, E(0.21, 0.24, 0.19), W, [0.05, 0, 0]);
+  add(front, E(0.13, 0.15, 0.15), W, [0.17, -0.06, 0]);                          // flauschige Brust
+  add(front, new THREE.CylinderGeometry(0.12, 0.16, 0.2, 20), W, [0.18, 0.15, 0], [0, 0, -0.75]); // kurzer Hals
+  add(front, new THREE.CylinderGeometry(0.138, 0.144, 0.055, 30, 1, true), new THREE.MeshStandardMaterial({ color: DOGC.collar, roughness: 0.45, side: THREE.DoubleSide }), [0.16, 0.12, 0], [0, 0, -0.75]);
+  add(front, new THREE.CylinderGeometry(0.034, 0.034, 0.012, 20), new THREE.MeshStandardMaterial({ color: DOGC.gold, metalness: 0.85, roughness: 0.25 }), [0.25, 0.025, 0], [Math.PI / 2, 0, 0]);
+  // großer, runder Kopf
+  const head = new THREE.Group(); head.position.set(0.3, 0.3, 0); front.add(head); dog.head = head;
+  add(head, E(0.19, 0.175, 0.165), T, [0, 0, 0]);
+  add(head, E(0.13, 0.095, 0.15), W, [0.07, -0.08, 0]);                          // helle Wangen
+  add(head, E(0.1, 0.078, 0.092), W, [0.19, -0.06, 0]);                          // kurze Schnauze
+  add(head, E(0.045, 0.036, 0.055), NOSE, [0.285, -0.035, 0]);                   // glänzende Nase
+  add(head, E(0.15, 0.03, 0.045), W, [0.1, 0.12, 0], [0, 0, -0.6]);             // weiße Blesse
+  const jaw = new THREE.Group(); jaw.position.set(0.1, -0.12, 0); head.add(jaw); dog.jaw = jaw;
+  add(jaw, E(0.085, 0.03, 0.065), W, [0.07, -0.005, 0]);
+  dog.tongue = add(jaw, E(0.055, 0.016, 0.042), new THREE.MeshPhysicalMaterial({ color: DOGC.pink, roughness: 0.3, clearcoat: 0.6 }), [0.1, -0.03, 0], [0, 0, -0.45]);
+  // große Augen mit Lichtpunkten
   dog.eyes = [];
-  for (const z of [0.096, -0.096]) {
-    const e = new THREE.Group(); e.position.set(0.1, 0.03, z); head.add(e);
-    add(e, new THREE.SphereGeometry(0.025, 16, 12), EYE);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff })); hl.position.set(0.017, 0.011, z > 0 ? 0.012 : -0.012); e.add(hl);
+  for (const z of [0.115, -0.115]) {
+    const e = new THREE.Group(); e.position.set(0.135, 0.035, z); e.rotation.y = z > 0 ? -0.35 : 0.35; head.add(e);
+    add(e, new THREE.SphereGeometry(0.046, 20, 16), EYE);
+    const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), SHINE); s1.position.set(0.03, 0.018, z > 0 ? 0.02 : -0.02); e.add(s1);
+    const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 6), SHINE); s2.position.set(0.036, -0.012, z > 0 ? 0.012 : -0.012); e.add(s2);
     dog.eyes.push(e);
   }
-  // Klappohren
+  // Augenbrauen-Polster (machen den Blick freundlich)
+  for (const z of [0.1, -0.1]) add(head, E(0.04, 0.02, 0.03), T, [0.13, 0.095, z], [0, 0, 0.2]);
+  // große Schlappohren
   const es = new THREE.Shape();
-  es.moveTo(0, 0); es.quadraticCurveTo(0.07, 0.05, 0.13, 0.0); es.quadraticCurveTo(0.115, -0.1, 0.045, -0.145); es.quadraticCurveTo(-0.02, -0.075, 0, 0);
-  const eg = new THREE.ExtrudeGeometry(es, { depth: 0.016, bevelEnabled: true, bevelThickness: 0.007, bevelSize: 0.008, bevelSegments: 2, curveSegments: 10 });
-  eg.translate(-0.05, 0, -0.008);
+  es.moveTo(0, 0); es.quadraticCurveTo(0.09, 0.07, 0.17, 0.0); es.quadraticCurveTo(0.16, -0.14, 0.06, -0.2); es.quadraticCurveTo(-0.03, -0.1, 0, 0);
+  const eg = new THREE.ExtrudeGeometry(es, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 3, curveSegments: 12 });
+  eg.translate(-0.06, 0, -0.011);
   dog.ears = [];
-  for (const z of [0.105, -0.105]) {
-    const e = new THREE.Group(); e.position.set(-0.01, 0.105, z); e.rotation.set(z > 0 ? 0.42 : -0.42, 0, -0.6); head.add(e);
-    const em = add(e, eg, TD); em.scale.setScalar(1.2); dog.ears.push(e);
+  for (const z of [0.13, -0.13]) {
+    const e = new THREE.Group(); e.position.set(-0.02, 0.13, z); e.rotation.set(z > 0 ? 0.45 : -0.45, 0, -0.55); head.add(e);
+    add(e, eg, TD); dog.ears.push(e);
   }
-  // Beine mit Gelenken
+  // kurze, kräftige Beine mit weichen Gelenken
   function limb(parent, x, y, z, segs, muscle){
     const joints = []; let p = new THREE.Group(); p.position.set(x, y, z); parent.add(p);
     for (const sg of segs) {
-      const geo = new THREE.CylinderGeometry(sg.r1, sg.r0, sg.len, 14); geo.translate(0, -sg.len / 2, 0);
-      add(p, geo, W); add(p, new THREE.SphereGeometry(sg.r0, 14, 10), W);
-      if (!joints.length && muscle) add(p, E(...muscle.s), W, muscle.p);   // Oberschenkel-/Schultermuskel
+      const geo = new THREE.CylinderGeometry(sg.r1, sg.r0, sg.len, 16); geo.translate(0, -sg.len / 2, 0);
+      add(p, geo, W); add(p, new THREE.SphereGeometry(sg.r0, 16, 12), W);
+      if (!joints.length && muscle) add(p, E(...muscle.s), W, muscle.p);
       joints.push(p);
       const n = new THREE.Group(); n.position.y = -sg.len; p.add(n); p = n;
     }
-    add(p, E(0.052, 0.03, 0.044), W, [0.024, -0.01, 0]);
+    add(p, E(0.064, 0.04, 0.056), W, [0.026, -0.012, 0]);                       // runde Pfote
     return joints;
   }
-  const FL = [{ len: 0.25, r0: 0.056, r1: 0.036 }, { len: 0.17, r0: 0.036, r1: 0.03 }];
-  const RL = [{ len: 0.2, r0: 0.08, r1: 0.046 }, { len: 0.2, r0: 0.046, r1: 0.034 }, { len: 0.13, r0: 0.034, r1: 0.028 }];
-  const FM = { s: [0.075, 0.13, 0.062], p: [0.005, -0.05, 0] }, RM = { s: [0.11, 0.15, 0.072], p: [0.01, -0.06, 0] };
+  const FL = [{ len: 0.24, r0: 0.066, r1: 0.046 }, { len: 0.17, r0: 0.046, r1: 0.04 }];
+  const RL = [{ len: 0.2, r0: 0.09, r1: 0.056 }, { len: 0.19, r0: 0.056, r1: 0.044 }, { len: 0.12, r0: 0.044, r1: 0.038 }];
+  const FM = { s: [0.085, 0.13, 0.07], p: [0.005, -0.05, 0] }, RM = { s: [0.12, 0.15, 0.08], p: [0.01, -0.06, 0] };
   dog.legs = {
-    fl: limb(front, 0.06, -0.15, 0.09, FL, FM), fr: limb(front, 0.06, -0.15, -0.09, FL, FM),
-    rl: limb(rear, -0.03, -0.1, 0.095, RL, RM), rr: limb(rear, -0.03, -0.1, -0.095, RL, RM)
+    fl: limb(front, 0.06, -0.16, 0.095, FL, FM), fr: limb(front, 0.06, -0.16, -0.095, FL, FM),
+    rl: limb(rear, -0.03, -0.11, 0.1, RL, RM), rr: limb(rear, -0.03, -0.11, -0.1, RL, RM)
   };
   // Schwanz aus 3 Gliedern
   let tp = new THREE.Group(); tp.position.set(-0.24, 0.1, 0); rear.add(tp);
-  const tr = [0.034, 0.028, 0.021, 0.014];
+  const tr = [0.042, 0.035, 0.027, 0.018];
   for (let i = 0; i < 3; i++) {
-    const geo = new THREE.CylinderGeometry(tr[i + 1], tr[i], 0.11, 12); geo.translate(0, 0.055, 0);
-    add(tp, geo, W); add(tp, new THREE.SphereGeometry(tr[i], 12, 8), W);
+    const geo = new THREE.CylinderGeometry(tr[i + 1], tr[i], 0.1, 14); geo.translate(0, 0.05, 0);
+    add(tp, geo, W); add(tp, new THREE.SphereGeometry(tr[i], 14, 10), W);
     dog.tail.push(tp);
-    const n = new THREE.Group(); n.position.y = 0.11; tp.add(n); tp = n;
+    const n = new THREE.Group(); n.position.y = 0.1; tp.add(n); tp = n;
   }
-  add(tp, new THREE.SphereGeometry(0.014, 8, 6), W);
+  add(tp, new THREE.SphereGeometry(0.019, 10, 8), W);
 })();
 
 // Grundhaltung der Gelenke (Winkel um die Querachse; + = nach vorne)
 const NEUTRAL = { f: [0.04, -0.04], r: [0.45, -0.95, 0.5] };
-const GAIT = { rl: 0.0, rr: 0.1, fl: 0.45, fr: 0.55 }; // Vierschlag-Galopp
+const GAIT = { rl: 0.0, rr: 0.08, fl: 0.5, fr: 0.58 };
+// weiche Schrittkurve: alles Sinusbewegungen → kein Ruckeln
 function gaitLeg(p, front, A, duck){
-  const st = 0.38; let a, lift;
-  if (p < st) { const u = p / st; a = A * (0.9 - 1.8 * u); lift = 0; }
-  else { const u = (p - st) / (1 - st); a = A * (-0.9 + 1.8 * (0.5 - 0.5 * Math.cos(u * Math.PI))); lift = Math.sin(u * Math.PI); }
-  if (front) {
-    const base = duck ? [0.45, -1.5] : NEUTRAL.f;
-    return [base[0] + a, base[1] - lift * (duck ? 0.6 : 1.7)];
-  }
-  const base = duck ? [1.0, -1.9, 1.2] : NEUTRAL.r;
-  return [base[0] + a * 0.9, base[1] - lift * (duck ? 0.5 : 1.0) + Math.min(0, a) * 0.35, base[2] + lift * (duck ? 0.5 : 1.0)];
+  const w = p * Math.PI * 2;
+  const a = A * Math.cos(w);                       // vor und zurück
+  const lift = Math.max(0, Math.sin(w)) ** 1.5;    // Pfote anheben nur beim Zurückschwingen
+  if (front) { const base = duck ? [0.45, -1.4] : NEUTRAL.f; return [base[0] + a, base[1] - lift * (duck ? 0.7 : 1.45)]; }
+  const base = duck ? [0.95, -1.85, 1.15] : NEUTRAL.r;
+  return [base[0] + a * 0.85, base[1] - lift * (duck ? 0.45 : 0.85), base[2] + lift * (duck ? 0.45 : 0.8)];
 }
 const lerpN = (a, b, k) => a + (b - a) * k;
-function setLeg(j, ang, k){ for (let i = 0; i < j.length; i++) j[i].rotation.z = k >= 1 ? ang[i] : lerpN(j[i].rotation.z, ang[i], k); }
+function setLeg(j, ang, k){ for (let i = 0; i < j.length; i++) j[i].rotation.z = lerpN(j[i].rotation.z, ang[i], k); }
 
 function animateDog(dt, pose, speed){
   dog.t += dt;
   const t = dog.t, L = dog.legs, b = dog.body;
-  const kS = Math.min(1, dt * 14);            // weiches Überblenden
-  // Landung erkennen → Einfedern
+  const kS = Math.min(1, dt * 10), kF = Math.min(1, dt * 22);
   if (P.ground && !dog.wasGround) dog.land = 1;
-  dog.wasGround = P.ground; dog.land = Math.max(0, dog.land - dt * 5);
+  dog.wasGround = P.ground; dog.land = Math.max(0, dog.land - dt * 4);
   if (pose !== 'dead') dog.deadT = 0; else dog.deadT += dt;
 
-  let tgt = { by: 0.62, bp: 0, fr: 0, rr: 0, hx: 0.31, hy: 0.29, hp: 0, hyaw: 0, hroll: 0, earBase: -0.6, jaw: -0.25, tongue: true, squint: 0, tailUp: 0.5, wag: 9, wagAmp: 0.35 };
+  let tgt = { by: 0.62, bp: 0, fr: 0, rr: 0, hx: 0.3, hy: 0.3, hp: 0, hyaw: 0, hroll: 0, earBase: -0.55, jaw: -0.25, tongue: true, squint: 0, tailUp: 0.5, wag: 7, wagAmp: 0.3 };
   if (pose === 'run' || pose === 'duck') {
     const duck = pose === 'duck';
-    const freq = (duck ? 2.9 : 2.5) + speed * 0.1;
+    const freq = 2.0 + speed * 0.06;               // ruhiger Rhythmus
     dog.ph = (dog.ph + dt * freq) % 1;
     const ph = dog.ph, w = ph * Math.PI * 2;
-    const A = duck ? 0.5 : 0.78;
-    setLeg(L.rl, gaitLeg((ph + GAIT.rl) % 1, false, A, duck), 1);
-    setLeg(L.rr, gaitLeg((ph + GAIT.rr) % 1, false, A, duck), 1);
-    setLeg(L.fl, gaitLeg((ph + GAIT.fl) % 1, true, A, duck), 1);
-    setLeg(L.fr, gaitLeg((ph + GAIT.fr) % 1, true, A, duck), 1);
-    const flex = Math.cos(w);                  // Rücken zieht sich zusammen / streckt sich
-    tgt.fr = -flex * (duck ? 0.04 : 0.09); tgt.rr = flex * (duck ? 0.04 : 0.1);
-    tgt.bp = Math.sin(w + 0.6) * (duck ? 0.03 : 0.06);
-    tgt.by = (duck ? 0.47 : 0.6) + (0.5 + 0.5 * Math.sin(w + 2.2)) * (duck ? 0.02 : 0.05);
-    if (duck) { tgt.fr -= 0.32; tgt.hy = 0.19; tgt.hx = 0.34; tgt.earBase = -0.15; tgt.tailUp = 0.15; tgt.wagAmp = 0.15; }
-    tgt.hp = -(tgt.bp + tgt.fr) * 0.85 + (duck ? 0.25 : 0) + Math.sin(w * 2) * 0.03;   // Kopf bleibt ruhig
-    tgt.jaw = -0.38; tgt.wag = 14;
-    b.position.y = tgt.by - dog.land * 0.08; b.rotation.z = tgt.bp;
-    dog.front.rotation.z = tgt.fr; dog.rear.rotation.z = tgt.rr;
-  } else {
-    if (pose === 'jump') {
-      const k = Math.max(-1, Math.min(1, P.vy / 8.4)), up = (k + 1) / 2;   // 1 = Absprung, 0 = Landeanflug
-      setLeg(L.fl, [lerpN(1.05, 0.75, up), lerpN(-0.25, -1.75, up)], kS * 1.4);
-      setLeg(L.fr, [lerpN(0.95, 0.65, up), lerpN(-0.35, -1.65, up)], kS * 1.4);
-      setLeg(L.rl, [lerpN(1.0, -0.55, up), lerpN(-1.9, -0.55, up), lerpN(1.35, 0.25, up)], kS * 1.4);
-      setLeg(L.rr, [lerpN(0.9, -0.45, up), lerpN(-1.8, -0.6, up), lerpN(1.3, 0.3, up)], kS * 1.4);
-      tgt.bp = k * 0.22; tgt.fr = -0.05 * up; tgt.rr = 0.06 * up; tgt.by = 0.6;
-      tgt.hp = -tgt.bp * 0.6; tgt.earBase = -0.6 + k * 0.45; tgt.jaw = -0.2; tgt.tailUp = 0.2 + up * 0.5;
-    } else if (pose === 'dead') {
-      // setzt sich benommen hin und schüttelt den Kopf
-      const d = dog.deadT;
-      setLeg(L.rl, [1.25, -2.35, 1.55], kS); setLeg(L.rr, [1.2, -2.3, 1.5], kS);
-      setLeg(L.fl, [-0.5, 0.05], kS); setLeg(L.fr, [-0.45, 0.02], kS);
-      tgt.by = 0.5; tgt.bp = 0.5; tgt.rr = 0.15; tgt.fr = -0.05; tgt.hp = -0.45;
-      tgt.hroll = Math.sin(d * 26) * 0.4 * Math.max(0, 1 - d * 1.2);
-      tgt.squint = d < 0.9 ? 1 : 0; tgt.earBase = -0.35; tgt.jaw = -0.12; tgt.tongue = d > 0.9;
-      tgt.tailUp = 0.05; tgt.wag = 4; tgt.wagAmp = d > 1 ? 0.25 : 0.05;
-    } else { // idle: steht, atmet, schaut sich um
-      setLeg(L.fl, NEUTRAL.f, kS); setLeg(L.fr, NEUTRAL.f, kS); setLeg(L.rl, NEUTRAL.r, kS); setLeg(L.rr, NEUTRAL.r, kS);
-      tgt.by = 0.62 + Math.sin(t * 2.6) * 0.004; tgt.hyaw = Math.sin(t * 0.6) * 0.35; tgt.hp = Math.sin(t * 0.9) * 0.05;
-      tgt.hroll = Math.sin(t * 0.45) * 0.12; tgt.jaw = -0.3 + Math.sin(t * 5) * 0.04;
-    }
-    b.position.y = lerpN(b.position.y, tgt.by - dog.land * 0.08, kS); b.rotation.z = lerpN(b.rotation.z, tgt.bp, kS);
-    dog.front.rotation.z = lerpN(dog.front.rotation.z, tgt.fr, kS); dog.rear.rotation.z = lerpN(dog.rear.rotation.z, tgt.rr, kS);
+    const A = duck ? 0.45 : 0.7;
+    setLeg(L.rl, gaitLeg((ph + GAIT.rl) % 1, false, A, duck), kF);
+    setLeg(L.rr, gaitLeg((ph + GAIT.rr) % 1, false, A, duck), kF);
+    setLeg(L.fl, gaitLeg((ph + GAIT.fl) % 1, true, A, duck), kF);
+    setLeg(L.fr, gaitLeg((ph + GAIT.fr) % 1, true, A, duck), kF);
+    const flex = Math.cos(w);
+    tgt.fr = -flex * 0.05; tgt.rr = flex * 0.055;
+    tgt.bp = Math.sin(w + 0.6) * 0.035;
+    tgt.by = (duck ? 0.47 : 0.61) + (0.5 + 0.5 * Math.sin(w + 2.2)) * 0.03;
+    if (duck) { tgt.fr -= 0.3; tgt.hy = 0.16; tgt.hx = 0.33; tgt.earBase = -0.2; tgt.tailUp = 0.2; tgt.wagAmp = 0.15; }
+    tgt.hp = -(tgt.bp + tgt.fr) * 0.8 + (duck ? 0.25 : 0);
+    tgt.jaw = -0.4; tgt.wag = 9;
+  } else if (pose === 'jump') {
+    const k = Math.max(-1, Math.min(1, P.vy / 8.4)), up = (k + 1) / 2;
+    setLeg(L.fl, [lerpN(1.0, 0.75, up), lerpN(-0.3, -1.6, up)], kS);
+    setLeg(L.fr, [lerpN(0.9, 0.65, up), lerpN(-0.4, -1.5, up)], kS);
+    setLeg(L.rl, [lerpN(0.95, -0.5, up), lerpN(-1.8, -0.6, up), lerpN(1.3, 0.3, up)], kS);
+    setLeg(L.rr, [lerpN(0.85, -0.4, up), lerpN(-1.7, -0.65, up), lerpN(1.25, 0.35, up)], kS);
+    tgt.bp = k * 0.18; tgt.by = 0.61; tgt.hp = -tgt.bp * 0.6; tgt.earBase = -0.55 + k * 0.35; tgt.jaw = -0.3; tgt.tailUp = 0.3 + up * 0.4;
+  } else if (pose === 'dead') {
+    const d = dog.deadT;
+    setLeg(L.rl, [1.25, -2.3, 1.5], kS); setLeg(L.rr, [1.2, -2.25, 1.45], kS);
+    setLeg(L.fl, [-0.45, 0.05], kS); setLeg(L.fr, [-0.4, 0.02], kS);
+    tgt.by = 0.5; tgt.bp = 0.45; tgt.rr = 0.15; tgt.hp = -0.35;
+    tgt.hroll = Math.sin(d * 18) * 0.3 * Math.max(0, 1 - d * 1.1);
+    tgt.squint = d < 0.9 ? 1 : 0; tgt.earBase = -0.3; tgt.jaw = -0.1; tgt.tongue = d > 0.9;
+    tgt.tailUp = 0.1; tgt.wag = 4; tgt.wagAmp = d > 1 ? 0.25 : 0.05;
+  } else { // idle
+    setLeg(L.fl, NEUTRAL.f, kS); setLeg(L.fr, NEUTRAL.f, kS); setLeg(L.rl, NEUTRAL.r, kS); setLeg(L.rr, NEUTRAL.r, kS);
+    tgt.by = 0.62 + Math.sin(t * 2.2) * 0.004; tgt.hyaw = Math.sin(t * 0.5) * 0.3; tgt.hp = Math.sin(t * 0.8) * 0.04;
+    tgt.hroll = Math.sin(t * 0.4) * 0.15; tgt.jaw = -0.32;
   }
+  // alles weich nachführen (kein Zittern)
+  const kB = Math.min(1, dt * 12);
+  b.position.y = lerpN(b.position.y, tgt.by - dog.land * 0.07, kB); b.rotation.z = lerpN(b.rotation.z, tgt.bp, kB);
+  dog.front.rotation.z = lerpN(dog.front.rotation.z, tgt.fr, kB); dog.rear.rotation.z = lerpN(dog.rear.rotation.z, tgt.rr, kB);
   const h = dog.head;
   h.position.x = lerpN(h.position.x, tgt.hx, kS); h.position.y = lerpN(h.position.y, tgt.hy, kS);
   h.rotation.z = lerpN(h.rotation.z, tgt.hp, kS); h.rotation.y = lerpN(h.rotation.y, tgt.hyaw, kS * 0.5);
-  h.rotation.x = pose === 'dead' ? tgt.hroll : lerpN(h.rotation.x, tgt.hroll, kS * 0.5);
+  h.rotation.x = lerpN(h.rotation.x, tgt.hroll, pose === 'dead' ? kF : kS * 0.5);
   dog.jaw.rotation.z = lerpN(dog.jaw.rotation.z, tgt.jaw, kS); dog.tongue.visible = tgt.tongue;
-  dog.eyes.forEach(e => e.scale.y = lerpN(e.scale.y, tgt.squint ? 0.15 : (Math.sin(t * 1.3) > 0.985 ? 0.2 : 1), Math.min(1, dt * 20)));
-  // Ohren als Feder: hängen der Kopfbewegung nach
+  const blink = (t % 4) > 3.88;
+  dog.eyes.forEach(e => e.scale.y = lerpN(e.scale.y, tgt.squint || blink ? 0.12 : 1, Math.min(1, dt * 25)));
+  // Ohren: sanfte Feder, angetrieben von geglätteter Auf-/Ab-Bewegung
   const wy = b.position.y + P.y, vy = (wy - dog.prevY) / Math.max(dt, 1e-3); dog.prevY = wy;
+  dog.vyS = lerpN(dog.vyS, vy, Math.min(1, dt * 6));
   dog.ears.forEach((e, i) => {
     const s = dog.ear[i];
-    const target = tgt.earBase + Math.max(-0.5, Math.min(0.5, vy * 0.05));
-    s.v += ((target - s.a) * 160 - s.v * 10) * dt; s.a += s.v * dt;
-    e.rotation.z = s.a; e.rotation.x = (i ? -1 : 1) * (0.42 + Math.max(0, -s.a - 0.6) * 0.3);
+    const target = tgt.earBase + Math.max(-0.35, Math.min(0.35, dog.vyS * 0.04));
+    s.v += ((target - s.a) * 60 - s.v * 9) * dt; s.a += s.v * dt;
+    e.rotation.z = s.a;
   });
-  // Schwanz: wedelt, jedes Glied folgt dem vorherigen verzögert
+  // Schwanz wedelt, Glieder folgen weich
   for (let i = 0; i < dog.tail.length; i++) {
     const seg = dog.tail[i];
-    const wagNow = Math.sin(t * tgt.wag - i * 0.7) * tgt.wagAmp;
-    const up = i === 0 ? -(0.55 - tgt.tailUp) : 0.12 + Math.sin(t * 3 - i) * 0.03;
-    seg.rotation.z = lerpN(seg.rotation.z, up, Math.min(1, dt * (8 - i * 2)));
-    seg.rotation.x = lerpN(seg.rotation.x, wagNow, Math.min(1, dt * 12));
+    const wagNow = Math.sin(t * tgt.wag - i * 0.6) * tgt.wagAmp;
+    const up = i === 0 ? -(0.55 - tgt.tailUp) : 0.15;
+    seg.rotation.z = lerpN(seg.rotation.z, up, Math.min(1, dt * 6));
+    seg.rotation.x = lerpN(seg.rotation.x, wagNow, Math.min(1, dt * 10));
   }
 }
 
@@ -778,7 +774,7 @@ function update(dt){
   for (const r of [stonesF, stonesB, slabs, posts, rails1, rails2, flowers]) updRow(r, move);
   grassU.uScroll.value += move; grassU.uTime.value += dt;
   for (const t of trees) { t.x -= move; if (t.x < XMIN - 4) placeTree(t, t.x + SPAN + 8); t.g.position.x = t.x;
-    const cr = t.g.userData.crown; if (cr) { const sd = t.g.userData.seed, tt = grassU.uTime.value; cr.rotation.z = Math.sin(tt * 0.9 + sd) * 0.025; cr.rotation.x = Math.sin(tt * 0.7 + sd * 2) * 0.02; } }
+    const cr = t.g.userData.crown; if (cr) { const sd = t.g.userData.seed, tt = grassU.uTime.value; cr.rotation.z = Math.sin(tt * 0.6 + sd) * 0.01; cr.rotation.x = Math.sin(tt * 0.5 + sd * 2) * 0.008; } }
   for (const b of bushes) { b.x -= move; if (b.x < XMIN) b.x += SPAN + rnd(0, 2); b.g.position.x = b.x; }
   for (const d of decos) { d.x -= move; if (d.x < XMIN) d.x += SPAN; d.g.position.x = d.x; }
   for (const h of hills) { h.position.x -= move * 0.12; if (h.position.x < -60) h.position.x += 182; }
