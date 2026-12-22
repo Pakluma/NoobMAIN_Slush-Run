@@ -9,7 +9,7 @@ Spielbar im Browser und als App (Handy und PC), mit Twitch-Login und monatlicher
 |---|---|
 | `index.html` | Die Seite (Spielfeld, Konto, Top 10) |
 | `app.js` | Das 3D-Spiel und die Online-Funktionen |
-| `vendor/` | Mitgelieferte Bibliotheken (3D-Grafik, Supabase) und Schrift – keine fremden Server nötig |
+| `vendor/` | Mitgelieferte Bibliotheken (3D-Grafik, Supabase) und Schrift „Fredoka“ – keine fremden Server nötig |
 | `title.jpg` | Dein Titelbild für den Startbildschirm |
 | `game-logo.png` | Das freigestellte Spiel-Logo, das im Vollbild oben angezeigt wird |
 | `config.js` | Hier kommen deine 2 Supabase-Werte rein |
@@ -73,6 +73,9 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 - **PC (Chrome/Edge):** Installations-Symbol rechts in der Adressleiste.
 
 ## Steuerung
+
+- Am Handy: runde Knöpfe DUCK (links) und JUMP (rechts) im Spielfeld, dazu Tippen und Wischen.
+- Einstellungen (Zahnrad): Ton, Grafik „Schön“/„Flüssig“ (für ältere Handys), Vollbild, Abmelden.
 
 - Vollbild: Knopf unten rechts im Spielfeld oder Taste F (nochmal drücken oder Esc zum Beenden).
   Am Handy dreht sich das Bild dabei, wenn möglich, automatisch ins Querformat.

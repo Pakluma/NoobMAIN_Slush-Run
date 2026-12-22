@@ -45,20 +45,31 @@ const sfx = {
   bone(){ beep(1175, .07, 'triangle', .06); setTimeout(() => beep(1760, .1, 'triangle', .05), 60); },
   hit(){ beep(200, .14, 'sawtooth', .06, -60); setTimeout(() => beep(150, .2, 'sawtooth', .05, -50), 120); }
 };
-$('muteBtn').textContent = muted ? '🔇' : '🔊';
-$('muteBtn').onclick = () => { muted = !muted; LS.set('slush_muted', muted); $('muteBtn').textContent = muted ? '🔇' : '🔊'; };
+const SND_ON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+const SND_OFF = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/></svg>';
+function setMuted(v){
+  muted = v; LS.set('slush_muted', muted);
+  $('muteBtn').innerHTML = muted ? SND_OFF : SND_ON;
+  $('sndOn').classList.toggle('on', !muted); $('sndOff').classList.toggle('on', muted);
+}
+$('muteBtn').onclick = () => setMuted(!muted);
+$('sndOn').onclick = () => setMuted(false);
+$('sndOff').onclick = () => setMuted(true);
+setMuted(muted);
 
 /* ============================================================
    3D-Grundgerüst
    ============================================================ */
 const stage = $('stage');
+if ((window.matchMedia && matchMedia('(pointer:coarse)').matches) || 'ontouchstart' in window || navigator.maxTouchPoints > 0) document.body.classList.add('touch');
 const SMALL = Math.min(screen.width, screen.height) < 700;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, SMALL ? 2 : 1.75));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
-renderer.shadowMap.enabled = true;
+let gfxLow = !!LS.get('slush_gfx_low', false);
+renderer.shadowMap.enabled = !gfxLow;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.insertBefore(renderer.domElement, stage.firstChild);
 
@@ -520,7 +531,7 @@ function reset(){
 function start(){
   if (S.mode === 'play') return;
   if (S.mode === 'over' && performance.now() - S.overAt < 450) return;
-  reset(); S.mode = 'play'; stage.classList.remove('atstart');
+  reset(); S.mode = 'play'; stage.classList.remove('atstart'); stage.classList.add('playing');
   $('overlay').classList.add('hide'); $('hud').classList.remove('hide');
   if (actx && actx.state === 'suspended') actx.resume();
   currentRun = null;
@@ -694,7 +705,7 @@ function resize(){
   }
   // volle Auflösung, bei sehr großen Bildschirmen begrenzt, damit es flüssig bleibt
   const maxPx = fs ? 4.2e6 : 2.4e6;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(maxPx / (w * h))));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfxLow ? 1 : 2, Math.sqrt(maxPx / (w * h))));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // so weit zurück, dass man ca. 15 Einheiten des Wegs sieht
@@ -745,12 +756,17 @@ resize();
    ============================================================ */
 let last = performance.now(), hudCache = '';
 function pad5(n){ return String(n).padStart(5, '0'); }
+const fmtN = n => Number(n || 0).toLocaleString('de-DE');
 function frame(now){
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.05) dt = 0.05; if (dt < 0) dt = 0;
   update(dt);
   const hs = S.bones + '|' + Math.max(best, S.score) + '|' + S.score;
-  if (hs !== hudCache) { hudCache = hs; $('hudBones').textContent = S.bones; $('hudHi').textContent = 'HI ' + pad5(Math.max(best, S.score)); $('hudScore').textContent = pad5(S.score); }
+  if (hs !== hudCache) {
+    hudCache = hs; const sc = fmtN(S.score);
+    $('stScore').textContent = sc; $('stBones').textContent = S.bones;
+    $('hudScore').textContent = sc; $('hudBones').textContent = S.bones; $('hudHi').textContent = fmtN(Math.max(best, S.score));
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -759,42 +775,80 @@ requestAnimationFrame(frame);
 /* ============================================================
    Overlay / Game Over
    ============================================================ */
+const TWITCH_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 2 2 6v14h5v3h3l3-3h4l5-5V2zm16 12-3 3h-5l-3 3v-3H5V4h15zM15 7h2v5h-2zm-5 0h2v5h-2z"/></svg>';
+function twitchButton(label){
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-twitch';
+  b.innerHTML = TWITCH_SVG; b.appendChild(document.createTextNode(label));
+  b.addEventListener('pointerdown', ev => ev.stopPropagation());
+  b.onclick = ev => { ev.stopPropagation(); login(); };
+  return b;
+}
 function showOverlay(kind, newRec){
   const ov = $('overlay'); ov.classList.remove('hide'); ov.classList.toggle('over', kind !== 'start');
+  stage.classList.toggle('atstart', kind === 'start'); stage.classList.remove('playing');
   const extra = $('ovExtra'); extra.textContent = '';
-  stage.classList.toggle('atstart', kind === 'start');
   if (kind === 'start') {
-    $('ovTitle').textContent = ''; $('ovScore').textContent = best ? 'REKORD ' + pad5(best) : '';
-    $('ovRec').hidden = true; $('ovSub').textContent = 'TIPPEN ODER LEERTASTE ZUM STARTEN';
+    $('ovTitle').hidden = true;
+    $('ovScore').textContent = best ? 'Dein Rekord: ' + fmtN(best) : '';
+    $('ovRec').hidden = true; $('ovPlayTxt').textContent = 'SPIELEN'; $('ovSub').textContent = 'oder Leertaste drücken';
   } else {
-    $('ovTitle').textContent = 'AUTSCH!';
-    $('ovScore').textContent = 'PUNKTE ' + pad5(S.score) + '  ·  KNOCHEN ' + S.bones;
-    $('ovRec').hidden = !newRec; $('ovSub').textContent = 'TIPPEN FÜR NOCHMAL';
-    if (ONLINE && !session) {
-      const b = document.createElement('button'); b.className = 'btn btn-twitch'; b.textContent = 'Mit Twitch anmelden & in die Top 10';
-      b.onclick = ev => { ev.stopPropagation(); login(); };
-      b.addEventListener('pointerdown', ev => ev.stopPropagation());
-      extra.appendChild(b);
-    }
+    $('ovTitle').hidden = false; $('ovTitle').textContent = 'AUTSCH!';
+    $('ovScore').textContent = fmtN(S.score) + ' Punkte · ' + S.bones + ' Knochen';
+    $('ovRec').hidden = !newRec; $('ovPlayTxt').textContent = 'NOCHMAL'; $('ovSub').textContent = 'oder Leertaste drücken';
+    if (ONLINE && !session) { const b = twitchButton('Anmelden & in die Top 10'); b.style.width = 'auto'; extra.appendChild(b); }
   }
 }
 function gameOver(){
   S.mode = 'over'; S.overAt = performance.now(); P.dead = true; S.shake = 1; sfx.hit();
-  P.duck = false;
+  P.duck = false; stage.classList.remove('playing');
   if (navigator.vibrate) { try { navigator.vibrate(80); } catch (_) {} }
   const newRec = S.score > best;
   if (newRec) { best = S.score; LS.set('slush_best', best); }
-  const loc = LS.get('slush_local', []); loc.push({ s: S.score, d: Date.now() }); LS.set('slush_local', loc.slice(-300));
-  // Slush landet sanft, falls er in der Luft war
+  const loc = LS.get('slush_local', []); loc.push({ s: S.score, d: Date.now(), b: S.bones }); LS.set('slush_local', loc.slice(-300));
   const fall = () => { if (P.y > 0) { P.y = Math.max(0, P.y - 0.08); requestAnimationFrame(fall); } };
   fall();
   setTimeout(() => showOverlay('over', newRec), 350);
-  renderAccount();
+  renderAccount(); renderLocalBoard();
   submit(S.score);
-  if (!ONLINE) renderLocalBoard();
 }
-$('overlay').addEventListener('click', e => { if (!e.target.closest('button')) start(); });
+$('overlay').addEventListener('click', e => { if (!e.target.closest('button') || e.target.closest('#ovPlay')) start(); });
+
+/* ---------- Touch-Knöpfe ---------- */
+function holdBtn(el, down, up){
+  el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (_) {} down(); });
+  const end = e => { e.stopPropagation(); el.classList.remove('on'); up(); };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('click', e => e.stopPropagation());
+}
+holdBtn($('btnJump'), jump, release);
+holdBtn($('btnDuck'), () => { setDuck(true); release(); }, () => setDuck(false));
 showOverlay('start');
+
+/* ---------- Einstellungen & Navigation ---------- */
+const dlg = $('settings');
+function setGfx(low){
+  gfxLow = low; LS.set('slush_gfx_low', low);
+  $('gfxHi').classList.toggle('on', !low); $('gfxLo').classList.toggle('on', low);
+  if (renderer.shadowMap.enabled === low) {
+    renderer.shadowMap.enabled = !low;
+    scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.needsUpdate = true); });
+  }
+  resize();
+}
+$('gfxHi').onclick = () => setGfx(false);
+$('gfxLo').onclick = () => setGfx(true);
+setGfx(gfxLow);
+$('setBtn').onclick = () => { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); };
+$('setClose').onclick = () => dlg.close ? dlg.close() : dlg.removeAttribute('open');
+$('setFs').onclick = () => { if (dlg.close) dlg.close(); toggleFs(); };
+$('setLogout').onclick = () => { if (dlg.close) dlg.close(); logout(); };
+const navs = { navPlay: 'secPlay', navBoard: 'secBoard', navProfile: 'secProfile' };
+for (const [id, sec] of Object.entries(navs)) {
+  $(id).onclick = () => {
+    Object.keys(navs).forEach(k => $(k).classList.toggle('on', k === id));
+    $(sec).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+}
 
 /* ============================================================
    Monate (deutsche Zeit) & Bestenliste
@@ -817,19 +871,22 @@ function renderMonthHeads(){
   const M = months();
   $('curName').textContent = monthName(M.y, M.m);
   $('prevName').textContent = monthName(M.py, M.pm);
-  $('resetIn').textContent = M.daysLeft === 0 ? 'Reset heute um Mitternacht' : M.daysLeft === 1 ? 'Reset in 1 Tag' : 'Reset in ' + M.daysLeft + ' Tagen';
+  $('resetIn').textContent = M.daysLeft === 0 ? 'Reset heute Nacht' : M.daysLeft === 1 ? 'Reset in 1 Tag' : 'Reset in ' + M.daysLeft + ' Tagen';
   return M;
 }
 const slider = $('slider');
-function setTab(i){
-  $('tabCur').classList.toggle('on', i === 0); $('tabPrev').classList.toggle('on', i === 1);
-  $('dotCur').classList.toggle('on', i === 0); $('dotPrev').classList.toggle('on', i === 1);
-}
+let curTab = 0;
+function fitSlider(){ const sl = slider.children[curTab]; if (!sl) return; slider.style.height = ''; const h = sl.offsetHeight; slider.style.height = h + 'px'; }
+function setTab(i){ curTab = i; for (let k = 0; k < 3; k++) { $('tab' + k).classList.toggle('on', k === i); $('dot' + k).classList.toggle('on', k === i); } fitSlider(); }
+new ResizeObserver(fitSlider).observe(slider.children[0]);
+for (const c of slider.children) new MutationObserver(fitSlider).observe(c, { childList: true, subtree: true });
 function goSlide(i){ slider.scrollTo({ left: i * slider.clientWidth, behavior: 'smooth' }); setTab(i); }
-$('tabCur').onclick = () => goSlide(0);
-$('tabPrev').onclick = () => goSlide(1);
-slider.addEventListener('scroll', () => setTab(slider.scrollLeft > slider.clientWidth / 2 ? 1 : 0), { passive: true });
-slider.addEventListener('keydown', e => { if (e.key === 'ArrowRight') goSlide(1); if (e.key === 'ArrowLeft') goSlide(0); });
+for (let k = 0; k < 3; k++) $('tab' + k).onclick = () => goSlide(k);
+slider.addEventListener('scroll', () => setTab(Math.round(slider.scrollLeft / Math.max(1, slider.clientWidth))), { passive: true });
+slider.addEventListener('keydown', e => {
+  const cur = Math.round(slider.scrollLeft / Math.max(1, slider.clientWidth));
+  if (e.key === 'ArrowRight') goSlide(Math.min(2, cur + 1)); if (e.key === 'ArrowLeft') goSlide(Math.max(0, cur - 1));
+});
 
 const acc = $('accBody');
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -839,27 +896,30 @@ async function login(){
   if (error) $('lbStatus').textContent = 'Anmeldung fehlgeschlagen: ' + error.message;
 }
 async function logout(){ if (sb) await sb.auth.signOut(); }
+function row(label, value){ const r = el('div', 'row'); r.append(el('span', null, label), el('b', null, value)); return r; }
 function renderAccount(){
   acc.textContent = '';
+  const box = $('loginBox'); box.textContent = '';
+  $('setLogout').hidden = !(ONLINE && session);
   if (!ONLINE) {
-    acc.appendChild(el('p', 'muted', 'Online-Bestenliste ist noch nicht eingerichtet. Deine Rekorde werden vorerst nur auf diesem Gerät gespeichert.'));
-    const st = el('div', 'stat'); st.append(el('span', null, 'Dein Rekord'), el('b', null, pad5(best))); acc.appendChild(st);
+    acc.appendChild(el('p', 'muted', 'Die Online-Bestenliste ist gerade nicht verfügbar. Deine Rekorde werden auf diesem Gerät gespeichert.'));
+    acc.appendChild(row('Rekord auf diesem Gerät', fmtN(best)));
     return;
   }
   if (!session) {
-    acc.appendChild(el('p', 'muted', 'Melde dich mit deinem Twitch-Konto an, damit deine Punkte in der globalen Top 10 landen. Spielen geht auch ohne Anmeldung – dann zählt der Rekord aber nur auf diesem Gerät.'));
-    const b = el('button', 'btn btn-twitch', 'Mit Twitch anmelden'); b.onclick = login; acc.appendChild(b);
-    const st = el('div', 'stat'); st.style.marginTop = '12px'; st.append(el('span', null, 'Rekord auf diesem Gerät'), el('b', null, pad5(best))); acc.appendChild(st);
+    box.appendChild(twitchButton('MIT TWITCH ANMELDEN'));
+    acc.appendChild(el('p', 'muted', 'Melde dich mit Twitch an, damit deine Punkte in die monatliche Top 10 kommen. Spielen geht auch ohne Anmeldung.'));
+    acc.appendChild(row('Rekord auf diesem Gerät', fmtN(best)));
     return;
   }
   const m = meta(session.user), M = months();
   const me = el('div', 'me');
   const img = el('img'); img.alt = ''; if (m.avatar) img.src = m.avatar; me.appendChild(img);
-  const box = el('div'); box.append(el('div', 'nm', m.name), el('div', 'muted', 'angemeldet mit Twitch')); me.appendChild(box);
+  const t = el('div'); t.append(el('div', 'nm', m.name), el('div', 'sub', 'angemeldet mit Twitch')); me.appendChild(t);
   acc.appendChild(me);
-  const s1 = el('div', 'stat'); s1.append(el('span', null, 'Dein Rekord im ' + monthShort(M.y, M.m)), el('b', null, pad5(myServerBest))); acc.appendChild(s1);
-  const s2 = el('div', 'stat'); s2.append(el('span', null, 'Rekord auf diesem Gerät'), el('b', null, pad5(best))); acc.appendChild(s2);
-  const out = el('button', 'btn btn-ghost', 'Abmelden'); out.style.marginTop = '12px'; out.onclick = logout; acc.appendChild(out);
+  acc.appendChild(row('Dein Rekord im ' + monthShort(M.y, M.m), fmtN(myServerBest)));
+  acc.appendChild(row('Dein Rang', myRank ? '#' + myRank : '–'));
+  acc.appendChild(row('Rekord auf diesem Gerät', fmtN(best)));
 }
 async function submit(score){
   const run = currentRun; currentRun = null;
@@ -867,38 +927,50 @@ async function submit(score){
   const { data, error } = await sb.rpc('submit_score', { p_run: run, p_score: score });
   if (error) { $('lbStatus').textContent = 'Punkte konnten nicht gespeichert werden: ' + error.message; return; }
   myServerBest = Math.max(myServerBest, +data || 0);
-  renderAccount(); loadBoard();
+  await loadRank(); renderAccount(); loadBoard();
 }
+let myRank = 0;
 async function loadMyBest(){
-  if (!ONLINE || !session) { myServerBest = 0; return; }
+  if (!ONLINE || !session) { myServerBest = 0; myRank = 0; updRank(); return; }
   const { data } = await sb.from('monthly_scores').select('score').eq('user_id', session.user.id).eq('month', months().cur).maybeSingle();
   myServerBest = data ? data.score : 0;
+  await loadRank();
 }
+async function loadRank(){
+  myRank = 0;
+  if (ONLINE && session && myServerBest > 0) {
+    const { count, error } = await sb.from('monthly_scores').select('user_id', { count: 'exact', head: true }).eq('month', months().cur).gt('score', myServerBest);
+    if (!error) myRank = (count || 0) + 1;
+  }
+  updRank();
+}
+function updRank(){ $('stRank').textContent = myRank ? '#' + myRank : '–'; }
+const CROWN = '<svg viewBox="0 0 24 24"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.2" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
+const MEDAL = c => '<svg viewBox="0 0 24 24"><path fill="#3f63c9" d="M8 2h3l2 6h-3zm5 0h3l-2 6h-3z"/><circle cx="12" cy="15" r="6.5" fill="' + c + '" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/></svg>';
 function renderRows(olId, rows, myId, emptyText){
   const ol = $(olId); ol.textContent = '';
   if (!rows.length) { ol.appendChild(el('li', 'empty', emptyText)); return; }
   rows.forEach((r, i) => {
-    const li = el('li', r.user_id && r.user_id === myId ? 'mine' : '');
-    li.appendChild(el('span', 'rk', String(i + 1)));
-    if (r.avatar !== undefined) { const a = el('img', 'av'); a.alt = ''; const u = safeUrl(r.avatar); if (u) a.src = u; li.appendChild(a); }
+    const li = el('li', [i === 0 ? 'first' : '', r.user_id && r.user_id === myId ? 'mine' : ''].join(' ').trim());
+    const rk = el('span', 'rk');
+    if (i === 0) rk.innerHTML = CROWN; else if (i === 1) rk.innerHTML = MEDAL('#d9e1ec'); else if (i === 2) rk.innerHTML = MEDAL('#e08a4a'); else rk.textContent = String(i + 1);
+    li.appendChild(rk);
+    if (r.avatar !== undefined) {
+      const u = safeUrl(r.avatar);
+      if (u) { const a = el('img', 'av'); a.alt = ''; a.src = u; li.appendChild(a); }
+      else li.appendChild(el('span', 'av', (r.name || '?').slice(0, 1).toUpperCase()));
+    }
     li.appendChild(el('span', 'who', r.name));
-    li.appendChild(el('span', 'sc', pad5(r.score)));
+    const sc = el('span', 'sc', fmtN(r.score)); sc.appendChild(el('small', null, 'PTS')); li.appendChild(sc);
     ol.appendChild(li);
   });
 }
 const EMPTY_CUR = 'Noch keine Einträge in diesem Monat – sei die oder der Erste!';
 const EMPTY_PREV = 'Im letzten Monat gab es keine Einträge.';
 function renderLocalBoard(){
-  const M = renderMonthHeads();
-  $('lbTitle').textContent = 'TOP 10 (GERÄT)';
   const loc = LS.get('slush_local', []);
-  const fk = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' });
-  const inMonth = (x, y, m) => fk.format(new Date(x.d)) === y + '-' + String(m).padStart(2, '0');
   const fmt = x => new Date(x.d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' · ' + new Date(x.d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  const top = (y, m) => loc.filter(x => inMonth(x, y, m)).sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ name: fmt(x), score: x.s }));
-  renderRows('topCur', top(M.y, M.m), null, EMPTY_CUR);
-  renderRows('topPrev', top(M.py, M.pm), null, EMPTY_PREV);
-  $('lbStatus').textContent = 'Sobald die Online-Bestenliste eingerichtet ist, siehst du hier die globale Top 10.';
+  renderRows('top2', loc.slice().sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ name: fmt(x), score: x.s })), null, 'Noch keine Läufe auf diesem Gerät.');
 }
 let loading = false, prevLoadedFor = null;
 async function fetchMonth(month){
@@ -908,15 +980,20 @@ async function fetchMonth(month){
   return (data || []).map(r => ({ user_id: r.user_id, name: r.name, avatar: r.avatar_url || '', score: r.score }));
 }
 async function loadBoard(){
-  if (!ONLINE) { renderLocalBoard(); return; }
+  renderMonthHeads(); renderLocalBoard();
+  if (!ONLINE) {
+    renderRows('top0', [], null, 'Online-Bestenliste nicht verfügbar.');
+    renderRows('top1', [], null, 'Online-Bestenliste nicht verfügbar.');
+    return;
+  }
   if (loading) return; loading = true;
-  const M = renderMonthHeads();
+  const M = months();
   const timer = setTimeout(() => { $('lbStatus').textContent = 'Bestenliste lädt gerade langsam …'; }, 8000);
   try {
     const myId = session && session.user.id;
-    renderRows('topCur', await fetchMonth(M.cur), myId, EMPTY_CUR);
+    renderRows('top0', await fetchMonth(M.cur), myId, EMPTY_CUR);
     if (prevLoadedFor !== M.prev + '|' + (myId || '')) {
-      renderRows('topPrev', await fetchMonth(M.prev), myId, EMPTY_PREV);
+      renderRows('top1', await fetchMonth(M.prev), myId, EMPTY_PREV);
       prevLoadedFor = M.prev + '|' + (myId || '');
     }
     $('lbStatus').textContent = '';
@@ -925,6 +1002,7 @@ async function loadBoard(){
   } finally { clearTimeout(timer); loading = false; }
 }
 async function onSession(s){ session = s; await loadMyBest(); renderAccount(); loadBoard(); }
+renderMonthHeads();
 if (ONLINE) {
   sb.auth.getSession().then(({ data }) => onSession(data.session));
   sb.auth.onAuthStateChange((evt, s) => { if (evt === 'SIGNED_IN' || evt === 'SIGNED_OUT') onSession(s); });
@@ -935,7 +1013,7 @@ if (ONLINE) {
     if (cur !== lastMonth) { lastMonth = cur; await loadMyBest(); renderAccount(); }
     loadBoard();
   }, 30000);
-} else { renderAccount(); renderLocalBoard(); }
+} else { renderAccount(); loadBoard(); }
 
 /* ============================================================
    App (PWA)

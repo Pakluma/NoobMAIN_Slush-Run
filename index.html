@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>NoobMAIN Slush Runner</title>
-<meta name="theme-color" content="#1b1140">
+<meta name="theme-color" content="#0b1226">
 <meta name="description" content="NoobMAIN Slush Runner – renn mit Slush, dem Jack Russell, durch den Park. Das Community-Spiel von twitch.tv/pakluma">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
@@ -12,174 +12,268 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <style>
-  @font-face{font-family:"Press Start 2P";src:url(vendor/press-start-2p.woff2) format("woff2");font-display:swap}
+  @font-face{font-family:Fredoka;src:url(vendor/fredoka-500.woff2) format("woff2");font-weight:500;font-display:swap}
+  @font-face{font-family:Fredoka;src:url(vendor/fredoka-600.woff2) format("woff2");font-weight:600;font-display:swap}
+  @font-face{font-family:Fredoka;src:url(vendor/fredoka-700.woff2) format("woff2");font-weight:700;font-display:swap}
   :root{
-    --bg:#140c33; --bg2:#1f1452; --card:#24185e; --line:#3d2c8a;
-    --txt:#f4f1ff; --mut:#b9b0e6; --ice:#3fd0ff; --pink:#ff5fa8; --violet:#b45cff; --twitch:#9146ff; --gold:#ffc93a;
-    --pix:"Press Start 2P", ui-monospace, monospace;
+    --bg:#0b1226; --panel:#121c38; --panel2:#18244a; --line:#283a6b; --line2:#334a85;
+    --txt:#eef2ff; --mut:#9fb0d9; --gold:#ffc83d; --gold2:#ffdf7e; --twitch:#9146ff; --twitch2:#b07cff; --cyan:#3fd0ff;
+    --f:Fredoka, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-  *{box-sizing:border-box}
-  html,body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#3a2390 0%,var(--bg) 60%);color:var(--txt);
-    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
+  *{box-sizing:border-box;min-width:0}
+  html,body{margin:0;color:var(--txt);font-family:var(--f);font-weight:500;min-height:100%;
+    background:radial-gradient(900px 500px at 15% -10%,rgba(145,70,255,.35),transparent 60%),radial-gradient(800px 500px at 100% 10%,rgba(63,208,255,.18),transparent 60%),var(--bg)}
   body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-  .wrap{max-width:1180px;margin:0 auto;padding:14px 14px 40px}
-  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-  .brand{display:flex;align-items:center;gap:12px;font-family:var(--pix);font-size:clamp(13px,2.6vw,22px);line-height:1.5;letter-spacing:1px}
-  .brand .logo{height:clamp(52px,9vw,76px);width:auto;border-radius:12px;box-shadow:0 0 0 2px #b45cff,0 0 18px rgba(180,92,255,.55)}
-  .rb{background:linear-gradient(90deg,#3fd0ff,#4fd18b,#ffd84d,#ff9d5c,#ff5fa8,#b45cff);-webkit-background-clip:text;background-clip:text;color:transparent}
-  .brand small{display:block;font-size:.5em;color:var(--mut);letter-spacing:2px;margin-top:6px}
-  .brand .n{color:var(--ice)} .brand .m{color:var(--pink)}
-  .iconbtn{background:var(--card);border:2px solid var(--line);color:var(--txt);border-radius:12px;width:44px;height:44px;font-size:20px;cursor:pointer}
+  button{font-family:inherit}
+  .wrap{max-width:1240px;margin:0 auto;padding:12px 14px 96px}
+  @media (min-width:900px){.wrap{padding-bottom:40px}}
+
+  /* Kopf mit Logos */
+  header{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 12px;position:relative}
+  header .pak{position:absolute;left:0;top:50%;transform:translateY(-50%);height:clamp(44px,8vw,64px);border-radius:12px;box-shadow:0 0 0 2px var(--twitch),0 0 18px rgba(145,70,255,.5)}
+  header .glogo{height:clamp(84px,17vw,150px);width:auto;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="brand"><img src="logo.jpg" alt="Pakluma Logo" class="logo"><div><span class="rb">SLUSH RUNNER</span><small><span class="n">Noob</span><span class="m">MAIN</span> BY PAKLUMA</small></div></div>
-    <button class="iconbtn" id="muteBtn" title="Ton an/aus" aria-label="Ton an/aus">🔊</button>
+    <img class="pak" src="logo.jpg" alt="Pakluma">
+    <img class="glogo" src="game-logo.png" alt="NoobMAIN Slush Runner by Pakluma">
   </header>
 
   <style>
-    #stage{position:relative;width:100%;height:420px;border-radius:18px;overflow:hidden;border:3px solid var(--line);
-      box-shadow:0 10px 40px rgba(0,0,0,.45),0 0 0 6px rgba(63,208,255,.08);touch-action:none;user-select:none;-webkit-user-select:none;background:#8fd0ff}
-    #stage canvas{display:block;width:100%;height:100%}
-    #hud{position:absolute;top:10px;right:12px;left:12px;display:flex;justify-content:flex-end;align-items:center;gap:16px;
-      font-family:var(--pix);font-size:clamp(10px,1.6vw,14px);color:#1b1140;text-shadow:2px 2px 0 rgba(255,255,255,.85);pointer-events:none}
-    #hud .bn{display:flex;align-items:center;gap:6px;margin-right:auto;color:#7a4b00}
-    #hud .bn svg{width:26px;height:16px;filter:drop-shadow(1px 1px 0 rgba(255,255,255,.8))}
-    #hud.hide{display:none}
-    #hudScore.blink{animation:blink .5s steps(2) 3}
-    #pop{position:absolute;left:0;top:0;font-family:var(--pix);font-size:13px;color:#ffd84d;text-shadow:2px 2px 0 #7a4b00;pointer-events:none;opacity:0}
-    #pop.go{animation:pop .7s ease-out forwards}
-    @keyframes pop{0%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-34px)}}
-    @keyframes blink{50%{opacity:.2}}
-    #overlay{position:absolute;inset:0;cursor:pointer}
-    #overlay.hide{display:none}
-    #ovArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-    #overlay.over #ovArt{display:none}
-    #overlay.over{background:rgba(20,12,51,.42)}
-    .ov-box{position:absolute;inset:auto 0 0 0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;
-      padding:40px 12px 16px;background:linear-gradient(transparent,rgba(20,12,51,.9) 55%)}
-    #overlay.over .ov-box{inset:0;justify-content:center;background:none;padding:12px}
-    .ov-title{font-family:var(--pix);font-size:clamp(16px,3.6vw,32px);background:linear-gradient(90deg,#3fd0ff,#4fd18b,#ffd84d,#ff9d5c,#ff5fa8,#b45cff);
-      -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(3px 3px 0 #1b1140)}
-    .ov-score{font-family:var(--pix);font-size:clamp(11px,2.2vw,18px);color:#fff;text-shadow:2px 2px 0 #1b1140}
-    .ov-rec{font-family:var(--pix);font-size:clamp(9px,1.7vw,13px);color:#ffd84d;text-shadow:2px 2px 0 #1b1140;animation:blink .6s steps(2) infinite}
-    .ov-sub{font-family:var(--pix);font-size:clamp(9px,1.5vw,12px);color:#fff;text-shadow:2px 2px 0 #1b1140;line-height:1.9}
-    .btn{font:700 15px system-ui,sans-serif;border:none;border-radius:12px;padding:11px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;color:#fff;min-height:44px}
-    .btn-twitch{background:var(--twitch)} .btn-twitch:hover{filter:brightness(1.1)}
-    .btn-ghost{background:transparent;border:2px solid var(--line);color:var(--mut)}
-    .hint{color:var(--mut);font-size:13px;text-align:center;margin:10px 0 18px}
-    /* Vollbild */
-    #stage.isfs{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;box-shadow:none;z-index:1000}
-    #stage:fullscreen{width:100%;height:100%;border:0;border-radius:0}
-    body.fslock{overflow:hidden}
-    #gameLogo{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(40%,560px);height:21%;
-      object-fit:contain;object-position:top center;pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35));display:none;z-index:2}
-    #stage.isfs #gameLogo{display:block}
-    #stage.isfs.atstart #gameLogo{display:none}
-    #stage.isfs #hud{font-size:clamp(12px,1.5vw,20px);top:max(14px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right))}
-    #stage.isfs #hud .bn svg{width:34px;height:21px}
-    #fsBtn{position:absolute;right:10px;bottom:10px;z-index:6;width:44px;height:44px;border-radius:12px;border:2px solid rgba(255,255,255,.75);
-      background:rgba(20,12,51,.55);color:#fff;cursor:pointer;display:grid;place-items:center;padding:0}
-    #stage.isfs #fsBtn{right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom))}
-    #fsBtn svg{width:22px;height:22px}
-    #rotateHint{display:none;position:absolute;left:50%;bottom:70px;transform:translateX(-50%);z-index:6;background:rgba(20,12,51,.8);color:#fff;
-      font:700 14px system-ui,sans-serif;padding:10px 14px;border-radius:12px;white-space:nowrap;pointer-events:none}
-    @media (orientation:portrait){#stage.isfs #rotateHint{display:block}}
+    .layout{display:grid;gap:14px}
+    @media (min-width:900px){.layout{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:start}}
+    .panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04)}
+    /* Infoleiste */
+    .stats{display:flex;gap:8px;margin-bottom:10px}
+    .stat{flex:1;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:linear-gradient(180deg,#1a2752,#141f42);border:1px solid var(--line2)}
+    .stat small{display:block;font-size:11px;font-weight:600;color:var(--mut);letter-spacing:.06em;text-transform:uppercase}
+    .stat b{display:block;font-size:clamp(17px,2.6vw,22px);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+    .stat .ico{width:26px;height:26px;flex:none}
+    .stat.bones b{color:var(--gold)}
+    .sq{flex:none;width:48px;border-radius:14px;background:linear-gradient(180deg,#1a2752,#141f42);border:1px solid var(--line2);color:var(--txt);cursor:pointer;display:grid;place-items:center}
+    .sq svg{width:22px;height:22px}
+    .sq:hover{border-color:var(--twitch2)}
+    @media (max-width:420px){.stat{padding:7px 9px;gap:6px}.stat .ico{width:20px;height:20px}.sq{width:42px}}
   </style>
-  <div id="stage" class="atstart">
-    <div id="hud" class="hide">
-      <span class="bn"><svg viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc93a" stroke="#7a4b00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><b id="hudBones">0</b></span>
-      <span id="hudHi">HI 00000</span><span id="hudScore">00000</span>
-    </div>
-    <img id="gameLogo" src="game-logo.png" alt="NoobMAIN by Pakluma – Slush Runner">
-    <div id="pop">+10</div>
-    <div id="rotateHint">↻ Handy quer halten für mehr Sicht</div>
-    <button id="fsBtn" type="button" title="Vollbild (F)" aria-label="Vollbild"></button>
-    <div id="overlay">
-      <img id="ovArt" src="title.jpg" alt="NoobMAIN by Pakluma – Slush Runner">
-      <div class="ov-box">
-        <div class="ov-title" id="ovTitle"></div>
-        <div class="ov-score" id="ovScore"></div>
-        <div class="ov-rec" id="ovRec" hidden>NEUER REKORD!</div>
-        <div class="ov-sub" id="ovSub">TIPPEN ODER LEERTASTE ZUM STARTEN</div>
-        <div id="ovExtra"></div>
+  <div class="layout">
+    <section id="secPlay">
+      <div class="stats">
+        <div class="stat"><div><small>Score</small><b id="stScore">0</b></div></div>
+        <div class="stat bones"><svg class="ico" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><div><small>Bones</small><b id="stBones">0</b></div></div>
+        <div class="stat"><div><small>Rank</small><b id="stRank">–</b></div></div>
+        <button class="sq" id="setBtn" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+        <button class="sq" id="muteBtn" type="button" aria-label="Ton an/aus"></button>
       </div>
-    </div>
-  </div>
-  <p class="hint">Hilf Slush, dem Jack Russell, durch den Park und sammle goldene Knochen! Springen: Leertaste / ↑ / Tippen (gedrückt halten = höher) · Ducken: ↓ / nach unten wischen · Vollbild: Knopf unten rechts oder F</p>
 
-  <style>
-    .panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px}
-    @media (max-width:760px){.panel{grid-template-columns:minmax(0,1fr)}}
-    .panel>*,.slide,.slh,.lb li{min-width:0}
-    .card{background:linear-gradient(180deg,var(--card),var(--bg2));border:2px solid var(--line);border-radius:18px;padding:16px}
-    .card h2{font-family:var(--pix);font-size:13px;margin:0 0 14px;color:var(--ice);letter-spacing:1px}
-    .me{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-    .me img,.av{width:44px;height:44px;border-radius:50%;border:2px solid var(--violet);object-fit:cover;background:#2b1a5e}
-    .me .nm{font-weight:800;font-size:17px}
-    .muted{color:var(--mut);font-size:14px;line-height:1.5}
-    .stat{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
-    .stat b{font-family:var(--pix);font-size:11px;color:var(--pink)}
-    .lbhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-    .lbhead h2{margin:0}
-    .tabs{display:flex;background:rgba(0,0,0,.25);border-radius:12px;padding:3px}
-    .tabs button{border:0;background:none;color:var(--mut);font:700 13px system-ui,sans-serif;padding:8px 12px;border-radius:9px;cursor:pointer;min-height:36px}
-    .tabs button.on{background:var(--violet);color:#fff}
-    .slider{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-    .slider::-webkit-scrollbar{display:none}
-    .slide{flex:0 0 100%;scroll-snap-align:start;padding:0 2px}
-    .slh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-weight:800;font-size:15px}
-    .tag{display:inline-block;font-size:11px;padding:3px 8px;border-radius:99px;background:rgba(255,95,168,.18);color:#ffc2de}
-    .tag.lock{background:rgba(63,208,255,.15);color:#bfefff}
-    .dots{display:flex;justify-content:center;gap:7px;margin-top:8px}
-    .dots i{width:8px;height:8px;border-radius:50%;background:var(--line);transition:background .2s}
-    .dots i.on{background:var(--ice)}
-    .swipehint{font-size:12px;color:var(--mut);text-align:center;margin-top:6px}
-    ol.lb{list-style:none;margin:0;padding:0}
-    .lb li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;margin-bottom:6px;background:rgba(255,255,255,.04)}
-    .lb li.mine{background:rgba(63,208,255,.15);outline:2px solid var(--ice)}
-    .lb .rk{font-family:var(--pix);font-size:11px;width:30px;text-align:center;color:var(--mut)}
-    .lb li:nth-child(1) .rk{color:#ffd84d} .lb li:nth-child(2) .rk{color:#dfe6f0} .lb li:nth-child(3) .rk{color:#ff9d5c}
-    .lb .av{width:30px;height:30px;border-width:1px}
-    .lb .who{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .lb .sc{font-family:var(--pix);font-size:11px;color:var(--ice)}
-    .empty{color:var(--mut);font-size:14px;padding:6px 2px}
-    footer{margin-top:20px;text-align:center;color:var(--mut);font-size:12px}
-    footer a{color:var(--ice)}
-  </style>
-  <section class="panel">
-    <div class="card" id="account">
-      <h2>DEIN KONTO</h2>
-      <div id="accBody" class="muted">Lade …</div>
-    </div>
-    <div class="card">
-      <div class="lbhead">
-        <h2 id="lbTitle">TOP 10</h2>
+      <style>
+        #stage{position:relative;width:100%;height:420px;border-radius:18px;overflow:hidden;border:1px solid var(--line2);
+          box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 0 4px rgba(145,70,255,.12);touch-action:none;user-select:none;-webkit-user-select:none;background:#8fd0ff}
+        #stage canvas{display:block;width:100%;height:100%}
+        /* Spielinfos im Vollbild */
+        #hud{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));
+          display:none;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:3}
+        #stage.isfs #hud:not(.hide){display:flex}
+        #hud .grp{display:flex;gap:8px}
+        #hud .chip{background:rgba(11,18,38,.72);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px 12px;backdrop-filter:blur(6px)}
+        #hud .chip small{display:block;font-size:11px;color:var(--mut);font-weight:600;letter-spacing:.06em}
+        #hud .chip b{font-size:clamp(16px,1.8vw,24px);font-weight:700;font-variant-numeric:tabular-nums}
+        #hud .chip.g b{color:var(--gold)}
+        #hudScore.blink{animation:blink .5s steps(2) 3}
+        @keyframes blink{50%{opacity:.25}}
+        #pop{position:absolute;left:0;top:0;font-size:20px;font-weight:700;color:var(--gold);text-shadow:0 2px 0 #7a4b00,0 0 10px rgba(255,200,60,.6);pointer-events:none;opacity:0;z-index:4}
+        #pop.go{animation:pop .7s ease-out forwards}
+        @keyframes pop{0%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-34px)}}
+        /* Start / Game Over */
+        #overlay{position:absolute;inset:0;cursor:pointer;z-index:5}
+        #overlay.hide{display:none}
+        #ovArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+        #overlay.over #ovArt{display:none}
+        #overlay.over{background:rgba(8,12,30,.5);backdrop-filter:blur(2px)}
+        .ov-box{position:absolute;inset:auto 0 0 0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:50px 12px 18px;
+          background:linear-gradient(transparent,rgba(8,12,30,.88) 55%)}
+        #overlay.over .ov-box{inset:0;justify-content:center;background:none}
+        .ov-title{font-size:clamp(28px,5vw,52px);font-weight:700;color:#fff;text-shadow:0 3px 0 #7a1d3a,0 0 24px rgba(255,95,168,.6);line-height:1}
+        .ov-score{font-size:clamp(16px,2.4vw,22px);font-weight:600;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+        .ov-rec{font-size:clamp(14px,2vw,18px);font-weight:700;color:var(--gold);animation:blink .7s steps(2) infinite}
+        .playbtn{display:inline-flex;align-items:center;gap:10px;padding:12px 26px;border-radius:999px;border:0;cursor:pointer;
+          font-size:clamp(16px,2.2vw,20px);font-weight:700;color:#3a2600;background:linear-gradient(180deg,#ffe07a,#ffbf2e);box-shadow:0 4px 0 #b37a00,0 8px 22px rgba(255,190,46,.45)}
+        .playbtn svg{width:20px;height:20px}
+        .ov-hint{font-size:13px;color:#dfe6ff;opacity:.85}
+        /* Touch-Knöpfe */
+        .tbtn{position:absolute;bottom:14px;z-index:4;width:clamp(66px,13vw,84px);height:clamp(66px,13vw,84px);border-radius:50%;
+          border:2px solid rgba(255,255,255,.75);background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.35),rgba(255,255,255,.12));
+          color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:700;letter-spacing:.04em;
+          text-shadow:0 1px 3px rgba(0,0,0,.5);box-shadow:0 6px 18px rgba(0,0,0,.3);backdrop-filter:blur(3px);touch-action:none}
+        .tbtn svg{width:26px;height:26px}
+        .tbtn.on{background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.6),rgba(255,255,255,.3))}
+        #btnDuck{left:max(14px,env(safe-area-inset-left))}
+        #btnJump{right:max(14px,env(safe-area-inset-right))}
+        body.touch #stage.playing .tbtn{display:flex}
+        #stage.isfs #gameLogo{display:block}
+        #gameLogo{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(36%,520px);height:22%;
+          object-fit:contain;object-position:top center;pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35));display:none;z-index:2}
+        #stage.isfs.atstart #gameLogo{display:none}
+        #fsBtn{position:absolute;right:12px;top:12px;z-index:6;width:42px;height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.6);
+          background:rgba(11,18,38,.6);color:#fff;cursor:pointer;display:grid;place-items:center;padding:0;backdrop-filter:blur(4px)}
+        #fsBtn svg{width:20px;height:20px}
+        #stage.isfs #fsBtn{top:auto;right:max(14px,env(safe-area-inset-right));bottom:max(110px,calc(env(safe-area-inset-bottom) + 110px))}
+        @media (pointer:fine){#stage.isfs #fsBtn{bottom:max(14px,env(safe-area-inset-bottom))}}
+        #stage.isfs{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;box-shadow:none;z-index:1000}
+        #stage:fullscreen{width:100%;height:100%;border:0;border-radius:0}
+        body.fslock{overflow:hidden}
+        #rotateHint{display:none;position:absolute;left:50%;top:40%;transform:translateX(-50%);z-index:6;background:rgba(11,18,38,.85);color:#fff;
+          font-size:15px;font-weight:600;padding:10px 16px;border-radius:12px;white-space:nowrap;pointer-events:none}
+        @media (orientation:portrait){#stage.isfs #rotateHint{display:block}}
+        .hint{color:var(--mut);font-size:13px;text-align:center;margin:10px 0 0}
+      </style>
+      <div id="stage" class="atstart">
+        <div id="hud" class="hide">
+          <div class="grp"><div class="chip"><small>SCORE</small><b id="hudScore">0</b></div><div class="chip g"><small>BONES</small><b id="hudBones">0</b></div></div>
+          <div class="grp"><div class="chip"><small>REKORD</small><b id="hudHi">0</b></div></div>
+        </div>
+        <img id="gameLogo" src="game-logo.png" alt="">
+        <div id="pop">+10</div>
+        <div id="rotateHint">↻ Handy quer halten für mehr Sicht</div>
+        <button class="tbtn" id="btnDuck" type="button" aria-label="Ducken"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 15c2-3 5-4 8-4h3l2-2 2 1-1 2h1a2 2 0 0 1 0 4H7l-1 2H4z"/></svg>DUCK</button>
+        <button class="tbtn" id="btnJump" type="button" aria-label="Springen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l7 8h-4v7H9v-7H5z"/></svg>JUMP</button>
+        <button id="fsBtn" type="button" title="Vollbild (F)" aria-label="Vollbild"></button>
+        <div id="overlay">
+          <img id="ovArt" src="title.jpg" alt="NoobMAIN by Pakluma – Slush Runner">
+          <div class="ov-box">
+            <div class="ov-title" id="ovTitle" hidden></div>
+            <div class="ov-score" id="ovScore"></div>
+            <div class="ov-rec" id="ovRec" hidden>Neuer Rekord!</div>
+            <button class="playbtn" id="ovPlay" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg><span id="ovPlayTxt">SPIELEN</span></button>
+            <div class="ov-hint" id="ovSub">oder Leertaste drücken</div>
+            <div id="ovExtra"></div>
+          </div>
+        </div>
+      </div>
+      <p class="hint">Springen: Leertaste / ↑ / Tippen (halten = höher) · Ducken: ↓ / nach unten wischen · Vollbild: F</p>
+    </section>
+
+    <style>
+      .side{display:grid;gap:14px}
+      .lbh{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 14px 8px;font-size:20px;font-weight:700;letter-spacing:.03em}
+      .lbh::before,.lbh::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line2))}
+      .lbh::after{background:linear-gradient(90deg,var(--line2),transparent)}
+      .lbh svg{width:22px;height:22px;flex:none}
+      .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 12px 10px;padding:4px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid var(--line)}
+      .tabs button{display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;background:none;color:var(--mut);font-size:14px;font-weight:600;
+        padding:9px 6px;border-radius:10px;cursor:pointer;min-height:40px;white-space:nowrap}
+      .tabs button svg{width:15px;height:15px;flex:none}
+      .tabs button.on{color:#fff;background:linear-gradient(180deg,#7d3cff,#5b22d6);border-color:#a777ff;box-shadow:0 0 14px rgba(145,70,255,.45)}
+      .slider{display:flex;align-items:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;transition:height .25s}
+      .slider::-webkit-scrollbar{display:none}
+      .slide{flex:0 0 100%;scroll-snap-align:start;padding:0 12px}
+      .slh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 2px 8px;font-size:14px;color:var(--mut);font-weight:600}
+      .tag{font-size:12px;padding:3px 9px;border-radius:99px;background:rgba(255,200,61,.14);color:var(--gold2)}
+      .tag.lock{background:rgba(63,208,255,.12);color:#bfefff}
+      ol.lb{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:rgba(0,0,0,.18)}
+      .lb li{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:15px}
+      .lb li:nth-child(even){background:rgba(255,255,255,.035)}
+      .lb li+li{border-top:1px solid rgba(255,255,255,.05)}
+      .lb li.first{background:linear-gradient(90deg,rgba(255,200,61,.18),rgba(255,200,61,.03))}
+      .lb li.mine{box-shadow:inset 3px 0 0 var(--cyan);background:rgba(63,208,255,.1)}
+      .lb .rk{width:26px;display:grid;place-items:center;font-weight:700;color:var(--mut);flex:none}
+      .lb .rk svg{width:22px;height:22px}
+      .lb .av{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none;background:#2a3b6d;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.2)}
+      .lb .who{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .lb .sc{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .lb .sc small{font-size:11px;color:var(--mut);margin-left:3px}
+      .empty{color:var(--mut);font-size:14px;padding:12px!important;justify-content:center}
+      .dots{display:flex;justify-content:center;gap:7px;margin:10px 0 4px}
+      .dots i{width:7px;height:7px;border-radius:50%;background:var(--line2);transition:background .2s,width .2s}
+      .dots i.on{background:var(--twitch2);width:18px;border-radius:4px}
+      .lbfoot{padding:8px 12px 14px}
+      .btn-twitch{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:13px 16px;border-radius:14px;border:1px solid #b48cff;cursor:pointer;
+        font-size:17px;font-weight:700;letter-spacing:.03em;color:#fff;background:linear-gradient(180deg,#9c5cff,#7a35f0);box-shadow:0 4px 0 #4f1fb0,0 8px 20px rgba(145,70,255,.35);min-height:48px}
+      .btn-twitch svg{width:22px;height:22px}
+      .btn-twitch:active{transform:translateY(2px);box-shadow:0 2px 0 #4f1fb0}
+      #lbStatus{color:var(--mut);font-size:13px;text-align:center;margin-top:8px}
+      #lbStatus:empty{display:none}
+      .prof{padding:14px}
+      .prof h3{margin:0 0 10px;font-size:16px;font-weight:700;color:var(--mut);letter-spacing:.05em}
+      .me{display:flex;align-items:center;gap:12px}
+      .me img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--twitch2);background:#2a3b6d}
+      .me .nm{font-weight:700;font-size:18px}
+      .me .sub{font-size:13px;color:var(--mut)}
+      .row{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-size:15px;margin-top:10px}
+      .row+.row{margin-top:0}
+      .row b{font-weight:700;color:var(--gold)}
+      .muted{color:var(--mut);font-size:14px;line-height:1.45;margin:0}
+      footer{margin-top:18px;text-align:center;color:var(--mut);font-size:13px}
+      footer a{color:var(--twitch2)}
+    </style>
+    <aside class="side">
+      <section class="panel" id="secBoard">
+        <div class="lbh"><svg viewBox="0 0 24 24" fill="#ffc83d"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm-1 4v1a2 2 0 0 0 1 1.7V7zm11 0v2.7A2 2 0 0 0 18 8V7z"/></svg><span id="lbTitle">TOP 10 BESTENLISTE</span><svg viewBox="0 0 24 24" fill="#ffc83d"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm-1 4v1a2 2 0 0 0 1 1.7V7zm11 0v2.7A2 2 0 0 0 18 8V7z"/></svg></div>
         <div class="tabs" role="tablist">
-          <button id="tabCur" class="on" role="tab">Dieser Monat</button>
-          <button id="tabPrev" role="tab">Letzter Monat</button>
+          <button id="tab0" class="on" role="tab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 2 2 6v14h5v3h3l3-3h4l5-5V2zm16 12-3 3h-5l-3 3v-3H5V4h15zM15 7h2v5h-2zm-5 0h2v5h-2z"/></svg>Monatlich</button>
+          <button id="tab1" role="tab">Vormonat</button>
+          <button id="tab2" role="tab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Lokal</button>
         </div>
-      </div>
-      <div class="slider" id="slider" tabindex="0">
-        <div class="slide">
-          <div class="slh"><span id="curName"></span><span class="tag" id="resetIn"></span></div>
-          <ol class="lb" id="topCur"></ol>
+        <div class="slider" id="slider" tabindex="0">
+          <div class="slide"><div class="slh"><span id="curName"></span><span class="tag" id="resetIn"></span></div><ol class="lb" id="top0"></ol></div>
+          <div class="slide"><div class="slh"><span id="prevName"></span><span class="tag lock">Endstand</span></div><ol class="lb" id="top1"></ol></div>
+          <div class="slide"><div class="slh"><span>Deine besten Läufe auf diesem Gerät</span></div><ol class="lb" id="top2"></ol></div>
         </div>
-        <div class="slide">
-          <div class="slh"><span id="prevName"></span><span class="tag lock">Endstand</span></div>
-          <ol class="lb" id="topPrev"></ol>
+        <div class="dots"><i id="dot0" class="on"></i><i id="dot1"></i><i id="dot2"></i></div>
+        <div class="lbfoot">
+          <div id="loginBox"></div>
+          <div id="lbStatus"></div>
         </div>
-      </div>
-      <div class="dots"><i id="dotCur" class="on"></i><i id="dotPrev"></i></div>
-      <div class="swipehint">← Wischen für den letzten Monat →</div>
-      <div id="lbStatus" class="muted"></div>
-    </div>
-  </section>
-  <footer>Ein Community-Spiel für <a href="https://twitch.tv/pakluma" target="_blank" rel="noopener">twitch.tv/pakluma</a></footer>
+      </section>
+      <section class="panel prof" id="secProfile">
+        <h3>DEIN PROFIL</h3>
+        <div id="accBody" class="muted">Lade …</div>
+      </section>
+      <footer>Ein Community-Spiel für <a href="https://twitch.tv/pakluma" target="_blank" rel="noopener">twitch.tv/pakluma</a></footer>
+    </aside>
+  </div>
 </div>
+
+<style>
+  /* Navigation unten (Handy) */
+  nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(3,1fr);
+    background:rgba(11,18,38,.94);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  nav.bottom button{background:none;border:0;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;padding:6px;cursor:pointer;min-height:48px}
+  nav.bottom button svg{width:24px;height:24px}
+  nav.bottom button.on{color:var(--gold)}
+  @media (min-width:900px){nav.bottom{display:none}}
+  body.fslock nav.bottom{display:none}
+  /* Einstellungen */
+  dialog{border:1px solid var(--line2);border-radius:18px;background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--txt);padding:18px;width:min(92vw,380px);font-family:var(--f)}
+  dialog::backdrop{background:rgba(4,8,20,.65);backdrop-filter:blur(3px)}
+  dialog h3{margin:0 0 12px;font-size:20px}
+  .opt{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:16px}
+  .seg{display:flex;background:rgba(0,0,0,.3);border-radius:10px;padding:3px;border:1px solid var(--line)}
+  .seg button{border:0;background:none;color:var(--mut);padding:7px 12px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer}
+  .seg button.on{background:#6f30f0;color:#fff}
+  .dlg-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+  .btn2{border:1px solid var(--line2);background:#1a2752;color:var(--txt);border-radius:12px;padding:11px;font-size:15px;font-weight:600;cursor:pointer;min-height:44px}
+  .help{font-size:13px;color:var(--mut);line-height:1.5;margin:10px 0 0}
+</style>
+<nav class="bottom" aria-label="Navigation">
+  <button id="navPlay" class="on" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h10a5 5 0 0 1 4.9 6l-.9 4.4a2.6 2.6 0 0 1-4.4 1.3L14.2 15H9.8l-2.4 2.7A2.6 2.6 0 0 1 3 16.4L2.1 12A5 5 0 0 1 7 6zm1 3v2H6v2h2v2h2v-2h2v-2h-2V9zm8 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>Spielen</button>
+  <button id="navBoard" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3z"/></svg>Bestenliste</button>
+  <button id="navProfile" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Profil</button>
+</nav>
+<dialog id="settings">
+  <h3>Einstellungen</h3>
+  <div class="opt"><span>Ton</span><div class="seg"><button id="sndOn" type="button">An</button><button id="sndOff" type="button">Aus</button></div></div>
+  <div class="opt"><span>Grafik</span><div class="seg"><button id="gfxHi" type="button">Schön</button><button id="gfxLo" type="button">Flüssig</button></div></div>
+  <p class="help">„Flüssig“ schaltet Schatten aus und senkt die Auflösung – hilft auf älteren Handys.</p>
+  <div class="dlg-actions">
+    <button class="btn2" id="setFs" type="button">Vollbild</button>
+    <button class="btn2" id="setLogout" type="button" hidden>Abmelden</button>
+    <button class="btn2" id="setClose" type="button">Schließen</button>
+  </div>
+  <p class="help">Steuerung: Leertaste / ↑ / Tippen = springen (halten = höher) · ↓ / nach unten wischen = ducken · F = Vollbild</p>
+</dialog>
 
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
