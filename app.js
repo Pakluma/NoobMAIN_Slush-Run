@@ -303,127 +303,107 @@ for (let i = 0; i < 16; i++) {
 }
 
 /* ============================================================
-   Slush – Jack Russell Terrier (3D, Cartoon)
+   Slush – die gezeichnete Figur aus dem Titelbild
+   (2D-Bild in der 3D-Welt, Beine/Schwanz/Kopf/Ohren werden weich gebogen)
    ============================================================ */
-const DOGC = { white: 0xfbf8f1, tan: 0xb9652a, tanD: 0x8f4a1d, nose: 0x161011, eye: 0x2a1609, pink: 0xff7d97, collar: 0xff5fa8, gold: 0xffcf3a };
-const dog = { root: new THREE.Group(), ph: 0 };
-(function buildDog(){
-  const W = toon(DOGC.white), T = toon(DOGC.tan), TD = toon(DOGC.tanD), K = new THREE.MeshBasicMaterial({ color: DOGC.nose });
-  const root = dog.root; scene.add(root);
-  const body = new THREE.Group(); body.position.y = 0.63; root.add(body); dog.body = body;
-  // Rumpf
-  body.add(mesh(G.cap(0.27, 0.42), W, { r: [0, 0, Math.PI / 2], s: [1, 1, .95], out: 1.05 }));
-  body.add(mesh(G.sph(0.25), W, { p: [0.3, -0.02, 0], s: [1, 1, .95] }));            // Brust
-  body.add(mesh(G.sph(0.25), T, { p: [-0.12, 0.15, 0], s: [1.2, .55, 1.0] }));       // brauner Sattel
-  body.add(mesh(G.sph(0.2), T, { p: [-0.42, 0.06, 0], s: [.75, 1.0, 1.0] }));        // brauner Fleck am Hinterteil
-  // Hals + Halsband
-  body.add(mesh(G.cap(0.13, 0.16), W, { p: [0.45, 0.17, 0], r: [0, 0, -0.75], out: 1.06 }));
-  // Halsband als Band um den Hals (gleiche Neigung wie der Hals)
-  body.add(mesh(G.cyl(0.142, 0.142, 0.07, 22), toon(DOGC.collar), { p: [0.44, 0.15, 0], r: [0, 0, -0.75], out: 1.06 }));
-  body.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 12), toon(DOGC.gold, 0x5a4000), { p: [0.53, 0.05, 0.0], r: [Math.PI / 2, 0, 0], out: 1.15 }));
-  // Kopf
-  const head = new THREE.Group(); head.position.set(0.6, 0.37, 0); body.add(head); dog.head = head;
-  head.add(mesh(G.sph(0.26, 24, 18), T, { s: [1.0, .95, .98], out: 1.045 }));                   // großer runder Kopf
-  head.add(mesh(G.sph(0.18, 20, 14), W, { p: [0.1, -0.1, 0], s: [1.15, .78, 1.2] }));          // helle Wangen
-  head.add(mesh(G.sph(0.06), W, { p: [0.15, 0.13, 0], r: [0, 0, -0.9], s: [2.4, .32, .7] }));   // Blesse
-  head.add(mesh(G.cap(0.1, 0.06), W, { p: [0.25, -0.08, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 1.1], out: 1.06 })); // kurze Schnauze
-  head.add(mesh(G.sph(0.058, 14, 10), K, { p: [0.355, -0.045, 0], s: [1, .8, 1.1] }));          // Knubbelnase
-  head.add(mesh(G.sph(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), { p: [0.385, -0.025, 0.02], shadow: false }));
-  for (const z of [0.2, -0.2]) head.add(mesh(G.sph(0.045, 12, 8), toon(0xffa2b8), { p: [0.13, -0.08, z], s: [1, .6, .35], shadow: false })); // rosa Bäckchen
-  const jaw = new THREE.Group(); jaw.position.set(0.14, -0.15, 0); head.add(jaw); dog.jaw = jaw;
-  jaw.add(mesh(G.cap(0.06, 0.12), W, { p: [0.08, 0, 0], r: [0, 0, Math.PI / 2] }));
-  dog.tongue = mesh(G.cap(0.045, 0.07), toon(DOGC.pink), { p: [0.1, -0.06, 0], r: [0, 0, 0.3], s: [1, 1, 1.25], shadow: false });
-  jaw.add(dog.tongue);
-  dog.eyes = [];
-  for (const z of [0.155, -0.155]) {
-    const e = new THREE.Group(); e.position.set(0.17, 0.05, z); e.rotation.y = z > 0 ? -0.45 : 0.45; head.add(e);
-    e.add(mesh(G.sph(0.07, 16, 12), new THREE.MeshBasicMaterial({ color: 0x1c120b }), { s: [0.8, 1.05, 1], shadow: false }));   // große Kulleraugen
-    e.add(mesh(G.sph(0.026, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), { p: [0.045, 0.028, 0], shadow: false }));
-    e.add(mesh(G.sph(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), { p: [0.05, -0.022, 0.012], shadow: false }));
-    dog.eyes.push(e);
+const DOGC = { gold: 0xffcf3a };
+const dog = { root: new THREE.Group(), ph: 0, t: 0, deadT: 0, land: 0, wasGround: true, ready: false, a: { rear: 0, front: 0, tail: 0, head: 0, earL: 0, earR: 0 } };
+scene.add(dog.root);
+const DOG_H = 1.3, DOG_LEFT = -0.66, DOG_Z = 0.35;
+// runder Schatten am Boden
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: 0x1d2a10, transparent: true, opacity: 0.3, depthWrite: false }));
+blob.rotation.x = -Math.PI / 2; blob.position.set(0.1, 0.035, DOG_Z * 0.6); scene.add(blob);
+// Sternchen beim Zusammenstoß
+dog.stars = new THREE.Group(); dog.stars.visible = false; dog.root.add(dog.stars);
+for (let i = 0; i < 3; i++) dog.stars.add(mesh(new THREE.OctahedronGeometry(0.07), toon(0xffe14d, 0x806000), { p: [Math.cos(i * 2.09) * .25, 0, Math.sin(i * 2.09) * .25], shadow: false }));
+const dogMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.06, side: THREE.DoubleSide });
+let rig = null, dogGeo = null, dogBase = null;
+Promise.all([
+  fetch('slush-rig.json').then(r => r.json()),
+  new THREE.TextureLoader().loadAsync('slush-dog.png')
+]).then(([r, tex]) => {
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true;
+  dogMat.map = tex; dogMat.needsUpdate = true;
+  rig = r;
+  const w = DOG_H * r.img[0] / r.img[1];
+  dogGeo = new THREE.PlaneGeometry(w, DOG_H, r.grid[0], r.grid[1]);
+  dogGeo.translate(DOG_LEFT + w / 2, DOG_H / 2, 0);
+  dogBase = Float32Array.from(dogGeo.attributes.position.array);
+  const m = new THREE.Mesh(dogGeo, dogMat); m.position.z = DOG_Z; m.frustumCulled = false; m.renderOrder = 2;
+  dog.root.add(m); dog.mesh = m;
+  dog.piv = {};
+  for (const [k, [u, v]] of Object.entries(r.pivots)) dog.piv[k] = [DOG_LEFT + u * w, DOG_H * (1 - v)];
+  dog.stars.position.set(dog.piv.head[0] + 0.05, DOG_H + 0.12, DOG_Z);
+  dog.ready = true;
+}).catch(() => {});
+
+// Gitter verbiegen: jedes Teil dreht sich um seinen Drehpunkt, gewichtet und weich auslaufend
+function deformDog(){
+  const pos = dogGeo.attributes.position.array, n = dogBase.length / 3, A = dog.a;
+  const parts = [];
+  for (const k in A) if (Math.abs(A[k]) > 1e-4) parts.push([Math.cos(A[k]), Math.sin(A[k]), dog.piv[k][0], dog.piv[k][1], rig.w[k]]);
+  for (let i = 0; i < n; i++) {
+    const x = dogBase[i * 3], y = dogBase[i * 3 + 1]; let dx = 0, dy = 0;
+    for (let p = 0; p < parts.length; p++) {
+      const q = parts[p], wi = q[4][i]; if (wi < 0.003) continue;
+      const rx = x - q[2], ry = y - q[3];
+      dx += wi * (rx * q[0] - ry * q[1] - rx); dy += wi * (rx * q[1] + ry * q[0] - ry);
+    }
+    pos[i * 3] = x + dx; pos[i * 3 + 1] = y + dy;
   }
-  // Schlappohren
-  const earShape = new THREE.Shape();
-  earShape.moveTo(0, 0); earShape.quadraticCurveTo(0.09, 0.07, 0.17, 0.0); earShape.quadraticCurveTo(0.15, -0.13, 0.06, -0.19); earShape.quadraticCurveTo(-0.03, -0.1, 0, 0);
-  const earGeo = new THREE.ExtrudeGeometry(earShape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 8 });
-  earGeo.translate(-0.07, 0, -0.011);
-  dog.ears = [];
-  for (const z of [0.15, -0.15]) {
-    const e = new THREE.Group(); e.position.set(-0.11, 0.2, z * 1.2); e.rotation.set(z > 0 ? 0.45 : -0.45, 0, -0.35); head.add(e);
-    e.add(mesh(earGeo, TD, { out: 1.07, s: 1.65 }));
-    dog.ears.push(e);
-  }
-  // Beine (Hüfte → Knie → Pfote)
-  function leg(x, y, z, rear){
-    const hip = new THREE.Group(); hip.position.set(x, y, z); body.add(hip);
-    const ur = rear ? 0.09 : 0.075, ul = 0.17;
-    const ug = G.cap(ur, ul); ug.translate(0, -(ul / 2 + ur * 0.6), 0);
-    const up = mesh(ug, rear ? W : W); hip.add(up);
-    const uo = new THREE.Mesh(ug, OUT); uo.scale.set(1.13, 1.04, 1.13); up.add(uo);
-    const knee = new THREE.Group(); knee.position.y = -(ul + ur * 0.9); hip.add(knee);
-    const lr = 0.058, ll = 0.15;
-    const lg = G.cap(lr, ll); lg.translate(0, -(ll / 2 + lr * 0.5), 0);
-    const lo = mesh(lg, W); knee.add(lo);
-    const loo = new THREE.Mesh(lg, OUT); loo.scale.set(1.15, 1.04, 1.15); lo.add(loo);
-    knee.add(mesh(G.sph(0.074, 12, 8), W, { p: [0.03, -(ll + lr * 1.35), 0], s: [1.35, .72, 1.1], out: 1.1 }));
-    return { hip, knee };
-  }
-  dog.legs = {
-    fl: leg(0.28, -0.1, 0.13, false), fr: leg(0.28, -0.1, -0.13, false),
-    rl: leg(-0.3, -0.08, 0.13, true), rr: leg(-0.3, -0.08, -0.13, true)
-  };
-  // Schwanz
-  const tail = new THREE.Group(); tail.position.set(-0.5, 0.12, 0); body.add(tail); dog.tail = tail;
-  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.07, 0.13, 0), new THREE.Vector3(-0.05, 0.28, 0), new THREE.Vector3(0.02, 0.37, 0)]);
-  tail.add(mesh(new THREE.TubeGeometry(curve, 16, 0.038, 8), W, { out: 1.12 }));
-  tail.add(mesh(G.sph(0.038, 8, 6), W, { p: [0.02, 0.37, 0] }));
-  // Sterne beim Zusammenstoß
-  dog.stars = new THREE.Group(); head.add(dog.stars); dog.stars.position.set(0, 0.38, 0); dog.stars.visible = false;
-  for (let i = 0; i < 3; i++) dog.stars.add(mesh(new THREE.OctahedronGeometry(0.06), toon(0xffe14d, 0x806000), { p: [Math.cos(i * 2.09) * .22, 0, Math.sin(i * 2.09) * .22], shadow: false }));
-})();
+  dogGeo.attributes.position.needsUpdate = true;
+}
 
 function animateDog(dt, pose, speed){
-  const L = dog.legs, b = dog.body;
-  const lerp = (a, c, k) => a + (c - a) * Math.min(1, k);
-  const k = dt * 14;
-  let tgt = { fl: 0, fr: 0, rl: 0, rr: 0, kf: 0, kr: 0, by: 0.63, bp: 0, hy: 0.37, hx: 0.6, hp: 0 };
-  const t = performance.now() / 1000;
+  dog.t += dt;
+  const t = dog.t, k = Math.min(1, dt * 14);
+  if (P.ground && !dog.wasGround) dog.land = 1;
+  dog.wasGround = P.ground; dog.land = Math.max(0, dog.land - dt * 4.5);
+  if (pose !== 'dead') dog.deadT = 0; else dog.deadT += dt;
+  const T = { rear: 0, front: 0, tail: 0, head: 0, earL: 0, earR: 0 };
+  let bob = 0, rot = 0, sy = 1, sx = 1, direct = false;
   if (pose === 'run' || pose === 'duck') {
-    dog.ph += dt * (2.1 + speed * 0.08) * Math.PI * 2;
-    const p = dog.ph, amp = pose === 'duck' ? 0.55 : 0.82;
-    tgt.fl = Math.sin(p) * amp; tgt.fr = Math.sin(p + 0.4) * amp;
-    tgt.rl = Math.sin(p + Math.PI) * amp * 0.9; tgt.rr = Math.sin(p + Math.PI + 0.4) * amp * 0.9;
-    tgt.kf = -Math.max(0, Math.sin(p + 1.7)) * 1.2; tgt.kr = Math.max(0, Math.sin(p + Math.PI - 1.3)) * 1.0;
-    tgt.by = 0.63 + (0.5 + 0.5 * Math.sin(p * 1 - 0.6)) * 0.04;
-    tgt.bp = Math.sin(p + 1.2) * 0.045;
-    if (pose === 'duck') { tgt.by = 0.42; tgt.kf -= 0.7; tgt.kr += 0.8; tgt.hy = 0.14; tgt.hx = 0.66; tgt.hp = -0.12; tgt.bp *= .5; }
-    // direkt setzen (schnelle Bewegung)
-    L.fl.hip.rotation.z = tgt.fl; L.fr.hip.rotation.z = tgt.fr; L.rl.hip.rotation.z = tgt.rl; L.rr.hip.rotation.z = tgt.rr;
-    L.fl.knee.rotation.z = tgt.kf; L.fr.knee.rotation.z = tgt.kf * 0.95; L.rl.knee.rotation.z = tgt.kr; L.rr.knee.rotation.z = tgt.kr * 0.95;
-    b.position.y = lerp(b.position.y, tgt.by, dt * 14); b.rotation.z = lerp(b.rotation.z, tgt.bp, dt * 14);
-    dog.head.rotation.z = lerp(dog.head.rotation.z, -tgt.bp * 0.9 + tgt.hp, dt * 10);
-    dog.ears.forEach((e, i) => e.rotation.z = lerp(e.rotation.z, -0.5 + Math.sin(p + 1 + i * .3) * 0.18, dt * 12));
-    dog.tail.rotation.set(Math.sin(t * 11) * 0.32, 0, -0.35 + Math.sin(p) * 0.1);
-    dog.jaw.rotation.z = -0.35; dog.tongue.visible = true;
-  } else {
-    if (pose === 'jump') { tgt = { ...tgt, fl: 1.0, fr: 0.85, rl: -1.0, rr: -0.85, kf: -0.4, kr: 0.35, bp: P.vy > 0 ? 0.18 : -0.12 }; }
-    if (pose === 'idle') { tgt.hp = Math.sin(t * 1.6) * 0.06; tgt.by = 0.63 + Math.sin(t * 3) * 0.008; }
-    if (pose === 'dead') { tgt.by = 0.55; tgt.bp = -0.06; tgt.kf = -0.3; tgt.kr = 0.3; tgt.fl = 0.3; tgt.fr = 0.25; tgt.rl = -0.3; tgt.rr = -0.25; }
-    for (const n of ['fl', 'fr', 'rl', 'rr']) L[n].hip.rotation.z = lerp(L[n].hip.rotation.z, tgt[n], k);
-    L.fl.knee.rotation.z = lerp(L.fl.knee.rotation.z, tgt.kf, k); L.fr.knee.rotation.z = L.fl.knee.rotation.z;
-    L.rl.knee.rotation.z = lerp(L.rl.knee.rotation.z, tgt.kr, k); L.rr.knee.rotation.z = L.rl.knee.rotation.z;
-    b.position.y = lerp(b.position.y, tgt.by, k); b.rotation.z = lerp(b.rotation.z, tgt.bp, k);
-    dog.head.rotation.z = lerp(dog.head.rotation.z, tgt.hp, k);
-    dog.head.rotation.x = pose === 'idle' ? Math.sin(t * 1.2) * 0.12 : lerp(dog.head.rotation.x, 0, k);
-    dog.ears.forEach(e => e.rotation.z = lerp(e.rotation.z, pose === 'jump' ? -0.15 : -0.5, k));
-    dog.tail.rotation.set(Math.sin(t * (pose === 'dead' ? 0 : 11)) * 0.45, 0, lerp(dog.tail.rotation.z, pose === 'dead' ? 0.5 : -0.3, k));
-    dog.jaw.rotation.z = pose === 'dead' ? -0.05 : -0.3; dog.tongue.visible = pose !== 'dead';
+    const duck = pose === 'duck';
+    dog.ph += dt * (2.3 + speed * 0.07) * Math.PI * 2;
+    const p = dog.ph, amp = duck ? 0.6 : 1;
+    T.rear = 0.3 * amp * Math.sin(p); T.front = -0.32 * amp * Math.sin(p + 0.5);
+    T.tail = 0.28 * Math.sin(t * 11); T.head = 0.045 * Math.sin(p * 2);
+    T.earL = 0.13 * Math.sin(p * 2 + 1); T.earR = 0.1 * Math.sin(p * 2 + 1.4);
+    bob = duck ? 0.015 * Math.abs(Math.sin(p)) : 0.055 * Math.abs(Math.sin(p));
+    rot = 0.045 * Math.sin(p + 1.2);
+    sy = 1 + 0.025 * Math.sin(p * 2); sx = 1 - 0.015 * Math.sin(p * 2);
+    if (duck) { sy *= 0.58; sx *= 1.12; T.head = -0.12; T.earL = T.earR = -0.15; }
+    direct = true;
+  } else if (pose === 'jump') {
+    const kv = Math.max(-1, Math.min(1, P.vy / 8.4)), up = (kv + 1) / 2;
+    T.rear = -0.35 * up + 0.22 * (1 - up); T.front = 0.3 * up + 0.12 * (1 - up);
+    T.tail = 0.3 * up + 0.1 * Math.sin(t * 10); T.earL = 0.25 * kv; T.earR = 0.2 * kv; T.head = 0.06 * kv;
+    rot = kv * 0.16; sy = 1 + 0.06 * Math.abs(kv); sx = 1 - 0.03 * Math.abs(kv);
+  } else if (pose === 'dead') {
+    const d = dog.deadT;
+    rot = 0.22 + Math.sin(d * 11) * 0.07 * Math.max(0, 1 - d * 0.8);
+    T.tail = 0.15 * Math.sin(t * 3); T.head = 0.1 * Math.sin(d * 7) * Math.max(0, 1 - d * 0.6); T.earL = -0.2; T.earR = -0.15;
+    sy = 0.96;
+  } else { // idle
+    T.tail = 0.3 * Math.sin(t * 8); T.head = 0.05 * Math.sin(t * 1.3); T.earL = 0.06 * Math.sin(t * 2.1); T.earR = 0.05 * Math.sin(t * 2.4 + 1);
+    sy = 1 + 0.012 * Math.sin(t * 2.5);
   }
-  dog.head.position.y = lerp(dog.head.position.y, tgt.hy, k); dog.head.position.x = lerp(dog.head.position.x, tgt.hx, k);
-  const closed = pose === 'dead';
-  const blink = (t % 4.2) > 4.08;
-  dog.eyes.forEach(e => e.scale.y = lerp(e.scale.y, closed || blink ? 0.12 : 1, dt * 25));
-  dog.stars.visible = closed; if (closed) dog.stars.rotation.y += dt * 5;
+  for (const n in T) dog.a[n] = direct ? T[n] : dog.a[n] + (T[n] - dog.a[n]) * k;
+  // Landung: kurz zusammenstauchen
+  sy *= 1 - 0.13 * dog.land; sx *= 1 + 0.08 * dog.land;
+  const sp = dog.stars; sp.visible = pose === 'dead'; if (sp.visible) sp.rotation.y += dt * 5;
+  // Schatten
+  const sh = Math.max(0.35, 1 - P.y * 0.18);
+  blob.scale.set(1.45 * sh * (pose === 'duck' ? 1.12 : 1), 0.5 * sh, 1); blob.material.opacity = 0.3 * sh;
+  if (!dog.ready) return;
+  const m = dog.mesh;
+  m.position.y = m.position.y + (bob - m.position.y) * Math.min(1, dt * 20);
+  m.rotation.z = m.rotation.z + (rot - m.rotation.z) * k;
+  m.scale.y = m.scale.y + (sy - m.scale.y) * Math.min(1, dt * 18);
+  m.scale.x = m.scale.x + (sx - m.scale.x) * Math.min(1, dt * 18);
+  deformDog();
+  // abends leicht wärmer einfärben
+  dogMat.color.setRGB(1, 1 - 0.12 * S.dusk, 1 - 0.22 * S.dusk);
 }
 
 /* ============================================================

@@ -11,6 +11,7 @@ Spielbar im Browser und als App (Handy und PC), mit Twitch-Login und monatlicher
 | `app.js` | Das 3D-Spiel und die Online-Funktionen |
 | `vendor/` | Mitgelieferte Bibliotheken (3D-Grafik, Supabase) und Schrift „Fredoka“ – keine fremden Server nötig |
 | `title.jpg` | Dein Titelbild für den Startbildschirm |
+| `slush-dog.png`, `slush-rig.json` | Slush als gezeichnete Figur aus deinem Titelbild und die Daten für seine Bewegung (Beine, Schwanz, Kopf, Ohren) |
 | `game-logo.png` | Das freigestellte Spiel-Logo, das im Vollbild oben angezeigt wird |
 | `config.js` | Hier kommen deine 2 Supabase-Werte rein |
 | `supabase-setup.sql` | Legt die Bestenliste in der Datenbank an |
