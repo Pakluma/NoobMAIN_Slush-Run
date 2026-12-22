@@ -74,7 +74,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.insertBefore(renderer.domElement, stage.firstChild);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(36, 2, 0.1, 260);
+const camera = new THREE.PerspectiveCamera(36, 2, 0.5, 260);
 const CAM_T = new THREE.Vector3(3.0, 1.45, 0);
 
 // Himmel mit Farbverlauf
@@ -96,16 +96,17 @@ sun.position.set(7, 15, 10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(SMALL ? 1024 : 2048, SMALL ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -9, right: 17, top: 9, bottom: -7, near: 1, far: 45 });
-sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04; sun.shadow.radius = 2; sun.shadow.camera.updateProjectionMatrix();
 sun.target.position.set(4, 0, -1);
 scene.add(hemi, sun, sun.target);
 
-// Realistische Materialien (physikalisch basiert, keine Cartoon-Umrandungen)
+// Cartoon-Materialien (Toon-Shading wie im Titelbild)
+const grad = new THREE.DataTexture(new Uint8Array([105, 105, 105, 255, 185, 185, 185, 255, 255, 255, 255, 255]), 3, 1);
+grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
 const matCache = {};
-const toon = (c, em, opt) => {
-  const k = c + '|' + (em || 0) + '|' + (opt ? JSON.stringify(opt) : '');
-  return matCache[k] || (matCache[k] = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.82, metalness: 0, emissive: em || 0 }, opt || {})));
-};
+const toon = (c, em) => { const k = c + '|' + (em || 0); return matCache[k] || (matCache[k] = new THREE.MeshToonMaterial({ color: c, gradientMap: grad, emissive: em || 0 })); };
+const OUT = new THREE.MeshBasicMaterial({ color: 0x2a1c12, side: THREE.BackSide });
+const OUT_G = new THREE.MeshBasicMaterial({ color: 0x2c5418, side: THREE.BackSide });
 function mesh(geo, mat, o = {}){
   const m = new THREE.Mesh(geo, mat);
   if (o.p) m.position.set(...o.p);
@@ -113,6 +114,7 @@ function mesh(geo, mat, o = {}){
   if (o.s) Array.isArray(o.s) ? m.scale.set(...o.s) : m.scale.setScalar(o.s);
   if (o.shadow !== false) m.castShadow = true;
   m.receiveShadow = !!o.recv;
+  if (o.out) { const ol = new THREE.Mesh(geo, o.outMat || OUT); ol.scale.setScalar(o.out); m.add(ol); }
   return m;
 }
 const G = {
@@ -135,48 +137,21 @@ function canvasTex(w, h, draw, rep){
   return t;
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
-const grassTex = canvasTex(512, 512, (g, w, h) => {
-  g.fillStyle = '#5c9a35'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 60; i++) { const r = rnd(20, 70); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); const c = Math.random() < .5 ? '80,140,40' : '110,170,60';
-    gr.addColorStop(0, 'rgba(' + c + ',.35)'); gr.addColorStop(1, 'rgba(' + c + ',0)'); g.save(); g.translate(Math.random() * w, Math.random() * h); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); }
-  for (let i = 0; i < 9000; i++) {
-    const x = Math.random() * w, y = Math.random() * h, l = rnd(3, 10);
-    g.strokeStyle = ['#4e8c2c', '#6fb043', '#3f7a24', '#82c055', '#9ccc66'][i % 5]; g.lineWidth = rnd(.6, 1.5);
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-2.5, 2.5), y - l); g.stroke();
+const grassTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#69b83c'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1600; i++) {
+    const x = Math.random() * w, y = Math.random() * h, l = rnd(3, 9);
+    g.strokeStyle = ['#5aa832', '#7fcb4a', '#4f9a2b', '#8fd65a'][i % 4]; g.lineWidth = rnd(1, 2);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd(-2, 2), y - l); g.stroke();
   }
-}, [30, 25]);
-const pathTex = canvasTex(512, 256, (g, w, h) => {
-  g.fillStyle = '#c29a63'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 40; i++) { const r = rnd(15, 50); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, Math.random() < .5 ? 'rgba(150,110,65,.35)' : 'rgba(215,180,130,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.save(); g.translate(Math.random() * w, Math.random() * h); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); }
-  for (let i = 0; i < 4000; i++) { g.fillStyle = ['#b18a55', '#d4b27f', '#9c7746', '#e2c697', '#8a6a40'][i % 5]; g.fillRect(Math.random() * w, Math.random() * h, rnd(.8, 2.2), rnd(.8, 2.2)); }
-  for (let i = 0; i < 180; i++) { const x = Math.random() * w, y = Math.random() * h, r = rnd(1.5, 4.5);
-    g.fillStyle = 'rgba(60,40,20,.35)'; g.beginPath(); g.ellipse(x + 1, y + 1.2, r, r * .75, 0, 0, 6.28); g.fill();
-    g.fillStyle = ['#a39a8e', '#bdb3a5', '#8f877c', '#cfc5b6'][i % 4]; g.beginPath(); g.ellipse(x, y, r, r * .75, rnd(0, 3), 0, 6.28); g.fill(); }
-  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(80,130,45,.55)'); gr.addColorStop(.1, 'rgba(0,0,0,0)'); gr.addColorStop(.9, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(80,130,45,.55)');
+}, [36, 30]);
+const pathTex = canvasTex(256, 128, (g, w, h) => {
+  g.fillStyle = '#d2ac72'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { g.fillStyle = ['#c39a5e', '#ddb983', '#b98d52', '#e6c796'][i % 4]; g.fillRect(Math.random() * w, Math.random() * h, rnd(1, 3), rnd(1, 3)); }
+  for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(120,90,60,.35)'; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, rnd(2, 5), rnd(1.5, 3), 0, 0, 6.28); g.fill(); }
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(90,140,50,.45)'); gr.addColorStop(.12, 'rgba(0,0,0,0)'); gr.addColorStop(.88, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(90,140,50,.45)');
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
-}, [50, 1]);
-// Fell (hell mit feinen Haarsträhnen) – wird mit der Fellfarbe eingefärbt
-const furTex = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 7000; i++) {
-    const x = Math.random() * w, y = Math.random() * h, l = rnd(3, 8), v = Math.floor(rnd(150, 255));
-    g.strokeStyle = 'rgba(' + v + ',' + v + ',' + v + ',.45)'; g.lineWidth = rnd(.5, 1.1);
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + rnd(-1.5, 1.5)); g.stroke();
-  }
-}, [3, 2]);
-// Blätter (graustufig, wird grün eingefärbt)
-const leafTex = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1400; i++) { const v = Math.floor(rnd(90, 255)); g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    g.save(); g.translate(Math.random() * w, Math.random() * h); g.rotate(rnd(0, 6.28)); g.beginPath(); g.ellipse(0, 0, rnd(3, 7), rnd(1.5, 3.2), 0, 0, 6.28); g.fill(); g.restore(); }
-}, [2, 2]);
-// Rinde
-const barkTex = canvasTex(128, 256, (g, w, h) => {
-  g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 260; i++) { const v = Math.floor(rnd(60, 190)); g.strokeStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.lineWidth = rnd(1, 3.5);
-    const x = Math.random() * w; g.beginPath(); g.moveTo(x, Math.random() * h); g.lineTo(x + rnd(-3, 3), Math.random() * h); g.stroke(); }
-}, [2, 2]);
+}, [60, 1]);
 const glowTex = canvasTex(64, 64, (g, w) => {
   const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
   r.addColorStop(0, 'rgba(255,236,150,1)'); r.addColorStop(.35, 'rgba(255,205,70,.55)'); r.addColorStop(1, 'rgba(255,190,40,0)');
@@ -189,8 +164,8 @@ const glowTex = canvasTex(64, 64, (g, w) => {
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 200), new THREE.MeshLambertMaterial({ map: grassTex }));
 ground.rotation.x = -Math.PI / 2; ground.position.set(20, 0, -60); ground.receiveShadow = true; scene.add(ground);
 grassTex.repeat.set(36, 30);
-const path = new THREE.Mesh(new THREE.PlaneGeometry(240, 2.7), new THREE.MeshLambertMaterial({ map: pathTex }));
-path.rotation.x = -Math.PI / 2; path.position.set(20, 0.012, 0); path.receiveShadow = true; scene.add(path);
+const path = new THREE.Mesh(new THREE.PlaneGeometry(240, 2.7), new THREE.MeshLambertMaterial({ map: pathTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+path.rotation.x = -Math.PI / 2; path.position.set(20, 0.02, 0); path.receiveShadow = true; scene.add(path);
 
 const XMIN = -16, SPAN = 64; // Bereich, in dem Deko wiederverwendet wird
 const dummy = new THREE.Object3D();
@@ -226,72 +201,32 @@ const slabs = instRow(G.box(0.62, 0.05, 0.42), toon(0xa9adb0), 30, SPAN / 30, (i
 const WOOD = toon(0x9b6a3d), WOOD_D = toon(0x7d5230);
 const FSEG = 1.7, FN = Math.ceil(SPAN / FSEG);
 const posts = instRow(G.box(0.15, 1.05, 0.15), WOOD_D, FN, FSEG, (i, x) => ({ x, y: 0.52, z: -2.05, sx: 1, sy: rnd(.95, 1.05), sz: 1 }));
-const rails1 = instRow(G.box(FSEG, 0.11, 0.06), WOOD, FN, FSEG, (i, x) => ({ x: x + FSEG / 2, y: 0.45, z: -2.0, rz: rnd(-.03, .03), sx: 1, sy: 1, sz: 1 }));
-const rails2 = instRow(G.box(FSEG, 0.11, 0.06), WOOD, FN, FSEG, (i, x) => ({ x: x + FSEG / 2, y: 0.82, z: -2.0, rz: rnd(-.03, .03), sx: 1, sy: 1, sz: 1 }));
-// Grashalme: tausende einzelne Halme, die im Wind wehen (Bewegung und Mitlaufen auf der Grafikkarte)
-const BLADES = SMALL ? 1800 : 3600, BLADE_H = 0.38;
-const bladeGeo = new THREE.PlaneGeometry(0.055, BLADE_H, 1, 4);
-{ const pa = bladeGeo.attributes.position;
-  for (let i = 0; i < pa.count; i++) { const y = pa.getY(i) + BLADE_H / 2, t = y / BLADE_H; pa.setXYZ(i, pa.getX(i) * (1 - t * 0.92), y, t * t * 0.06); }
-  bladeGeo.computeVertexNormals(); }
-const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
-const grassU = { uTime: { value: 0 }, uScroll: { value: 0 } };
-bladeMat.onBeforeCompile = sh => {
-  sh.uniforms.uTime = grassU.uTime; sh.uniforms.uScroll = grassU.uScroll;
-  sh.vertexShader = 'uniform float uTime;\nuniform float uScroll;\n' + sh.vertexShader
-    .replace('#include <begin_vertex>', `#include <begin_vertex>
-      float hh = position.y / ${BLADE_H.toFixed(2)};
-      vec4 ip = instanceMatrix[3];
-      float sw = sin(uTime * 2.1 + ip.x * 0.6 + ip.z * 1.7) + 0.5 * sin(uTime * 3.7 + ip.x * 1.3);
-      transformed.x += sw * 0.028 * hh * hh;`)
-    .replace('#include <project_vertex>', `vec4 mvPosition = vec4(transformed, 1.0);
-      mvPosition = instanceMatrix * mvPosition;
-      mvPosition.x = mod(mvPosition.x - uScroll - (${XMIN.toFixed(1)}), ${SPAN.toFixed(1)}) + (${XMIN.toFixed(1)});
-      mvPosition = modelViewMatrix * mvPosition;
-      gl_Position = projectionMatrix * mvPosition;`);
-};
-const blades = new THREE.InstancedMesh(bladeGeo, bladeMat, BLADES);
-blades.frustumCulled = false;
-{ const c = new THREE.Color();
-  for (let i = 0; i < BLADES; i++) {
-    const r = Math.random();
-    const z = r < .55 ? rnd(1.5, 3.8) : r < .7 ? rnd(-1.55, -1.95) : rnd(-2.15, -6.5);
-    dummy.position.set(XMIN + Math.random() * SPAN, 0, z); dummy.rotation.set(rnd(-.15, .15), rnd(0, 6.28), rnd(-.12, .12));
-    const hs = rnd(.6, 1.45); dummy.scale.set(rnd(.8, 1.3), hs, 1); dummy.updateMatrix(); blades.setMatrixAt(i, dummy.matrix);
-    c.setHSL(rnd(.22, .3), rnd(.45, .65), rnd(.26, .42)); blades.setColorAt(i, c);
-  } }
-scene.add(blades);
+const rails1 = instRow(G.box(FSEG - 0.06, 0.11, 0.06), WOOD, FN, FSEG, (i, x) => ({ x: x + FSEG / 2, y: 0.45, z: -1.93, rz: rnd(-.02, .02), sx: 1, sy: 1, sz: 1 }));
+const rails2 = instRow(G.box(FSEG - 0.06, 0.11, 0.06), WOOD, FN, FSEG, (i, x) => ({ x: x + FSEG / 2, y: 0.82, z: -1.93, rz: rnd(-.02, .02), sx: 1, sy: 1, sz: 1 }));
+// Gras-Büschel und Blumen im Vordergrund und am Zaun
+const tuftGeo = new THREE.ConeGeometry(0.06, 0.42, 4); tuftGeo.translate(0, 0.21, 0);
+const tufts = instRow(tuftGeo, toon(0xffffff), 300, SPAN / 300, (i, x) => {
+  const front = i % 3 !== 0;
+  const it = { x: x + rnd(0, .3), y: 0, z: front ? rnd(1.6, 3.0) : rnd(-1.6, -1.95), rx: rnd(-.25, .25), rz: rnd(-.3, .3), sx: .8, sy: front ? rnd(.5, 1.0) : rnd(.7, 1.3), sz: .8 };
+  return it;
+});
+const tuftCol = new THREE.Color();
+for (let i = 0; i < 300; i++) { tuftCol.setHex([0x4f9e2c, 0x67b83a, 0x7fcf4c, 0x3f8a24][i % 4]); tufts.setColorAt(i, tuftCol); }
 const flowerGeo = new THREE.IcosahedronGeometry(0.075, 0);
 const flowers = instRow(flowerGeo, toon(0xffffff), 70, SPAN / 70, (i, x) => ({ x: x + rnd(0, .6), y: rnd(.12, .22), z: i % 4 ? rnd(1.7, 3.0) : rnd(-2.3, -2.9), sx: .8, sy: .6, sz: .8 }));
-const tuftCol = new THREE.Color();
 for (let i = 0; i < 70; i++) { tuftCol.setHex([0xff7aa8, 0xffe14d, 0xffffff, 0xe94b4b, 0xc58cff][i % 5]); flowers.setColorAt(i, tuftCol); }
 
 /* ============================================================
    Bäume, Büsche, Hügel, Wolken, Deko
    ============================================================ */
-const LEAF = [0x4f8f2e, 0x5a9a34, 0x467f28, 0x63a33c];
-// unregelmäßige Laubkugeln (Verformung hängt nur von der Position ab → keine Risse)
-const foliageGeos = [0, 1, 2, 3].map(v => {
-  const g = new THREE.SphereGeometry(1, 22, 16), pa = g.attributes.position, p = new THREE.Vector3();
-  for (let i = 0; i < pa.count; i++) {
-    p.fromBufferAttribute(pa, i);
-    const n = Math.sin(p.x * 5.1 + v) * Math.sin(p.y * 4.3 + 1 + v * 2) * Math.sin(p.z * 6.7 + 2) * 0.5 + Math.sin(p.x * 11 + p.z * 9 + v) * 0.12;
-    p.multiplyScalar(1 + n * 0.22); pa.setXYZ(i, p.x, p.y, p.z);
-  }
-  g.computeVertexNormals(); return g;
-});
-const barkMat = new THREE.MeshStandardMaterial({ color: 0x6e4a2c, map: barkTex, bumpMap: barkTex, bumpScale: 1.2, roughness: 0.95 });
-const leafMats = LEAF.map(c => new THREE.MeshStandardMaterial({ color: c, map: leafTex, bumpMap: leafTex, bumpScale: 1.5, roughness: 0.9 }));
+const LEAF = [0x58a83a, 0x4d9b31, 0x67b845, 0x3f8a2a];
 function makeTree(big){
   const g = new THREE.Group();
   const h = big ? rnd(2.2, 2.8) : rnd(1.6, 2.1);
-  g.add(mesh(G.cyl(0.13, 0.28, h, 10), barkMat, { p: [0, h / 2, 0] }));
-  for (const [rz, ry] of [[0.7, 0], [-0.6, 2.2], [0.5, 4.1]]) g.add(mesh(G.cyl(0.04, 0.08, 1.0, 6), barkMat, { p: [Math.sin(rz) * .35, h - 0.2, 0], r: [0, ry, rz] }));
-  const crown = new THREE.Group(); crown.position.y = h; g.add(crown);
-  const lm = leafMats[Math.floor(Math.random() * leafMats.length)];
-  const blobs = [[0, .8, 0, 1.25], [.85, .4, .25, .95], [-.85, .5, -.15, 1.0], [.25, 1.5, -.2, .95], [-.45, 1.2, .45, .85], [.6, 1.15, -.45, .8], [-.2, .3, .7, .75], [.1, .45, -.75, .8]];
-  for (const [x, y, z, r] of blobs) crown.add(mesh(foliageGeos[Math.floor(Math.random() * 4)], lm, { p: [x, y, z], s: r, r: [rnd(0, 3), rnd(0, 3), 0] }));
-  g.userData.crown = crown; g.userData.seed = rnd(0, 6);
+  g.add(mesh(G.cyl(0.17, 0.27, h, 9), toon(0x80552f), { p: [0, h / 2, 0], out: 1.06 }));
+  const c = LEAF[Math.floor(Math.random() * LEAF.length)];
+  const blobs = [[0, h + .75, 0, 1.25], [.85, h + .35, .25, .95], [-.85, h + .45, -.15, 1.0], [.25, h + 1.45, -.2, .95], [-.45, h + 1.15, .45, .85], [.6, h + 1.1, -.45, .8]];
+  for (const [x, y, z, r] of blobs) g.add(mesh(G.sph(r, 14, 10), toon(c), { p: [x, y, z], out: 1.045, outMat: OUT_G }));
   return g;
 }
 const trees = [];
@@ -309,8 +244,8 @@ for (let i = 0; i < 20; i++) {
 }
 function makeBush(){
   const g = new THREE.Group();
-  const c = leafMats[Math.floor(Math.random() * leafMats.length)];
-  [[0, .38, 0, .5], [.45, .3, .1, .4], [-.45, .32, -.05, .42], [.1, .62, -.1, .38]].forEach(([x, y, z, r]) => g.add(mesh(foliageGeos[Math.floor(Math.random() * 4)], c, { p: [x, y, z], s: r })));
+  const c = toon([0x4a9a2e, 0x3f8c28, 0x5aad38][Math.floor(Math.random() * 3)]);
+  [[0, .38, 0, .5], [.45, .3, .1, .4], [-.45, .32, -.05, .42], [.1, .62, -.1, .38]].forEach(([x, y, z, r]) => g.add(mesh(G.sph(r, 12, 9), c, { p: [x, y, z], out: 1.06, outMat: OUT_G })));
   const fc = [0xff7aa8, 0xffffff, 0xffe14d, 0xe94b4b][Math.floor(Math.random() * 4)];
   for (let i = 0; i < 7; i++) { const a = rnd(0, 6.28), b = rnd(.2, 1.2); g.add(mesh(flowerGeo, toon(fc), { p: [Math.cos(a) * .55, .35 + Math.sin(b) * .35, Math.sin(a) * .35 + .2], shadow: false })); }
   return g;
@@ -368,185 +303,127 @@ for (let i = 0; i < 16; i++) {
 }
 
 /* ============================================================
-   Slush – Jack Russell Terrier (niedlich, weich animiert)
+   Slush – Jack Russell Terrier (3D, Cartoon)
    ============================================================ */
-const DOGC = { white: 0xfaf7f0, tan: 0xb8642b, tanD: 0x8a4519, nose: 0x161012, eye: 0x24140a, pink: 0xf07f98, collar: 0xff5fa8, gold: 0xffcf3a };
-const dog = { root: new THREE.Group(), ph: 0, t: 0, ear: [{ a: -0.55, v: 0 }, { a: -0.55, v: 0 }], tail: [], vyS: 0, prevY: 0.62, deadT: 0, land: 0, wasGround: true, legs: {} };
+const DOGC = { white: 0xfbf8f1, tan: 0xb9652a, tanD: 0x8f4a1d, nose: 0x161011, eye: 0x2a1609, pink: 0xff7d97, collar: 0xff5fa8, gold: 0xffcf3a };
+const dog = { root: new THREE.Group(), ph: 0 };
 (function buildDog(){
-  // Plüsch-Fell: weicher Schimmer an den Rändern
-  const fur = c => new THREE.MeshPhysicalMaterial({ color: c, map: furTex, roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.6 });
-  const W = fur(DOGC.white), T = fur(DOGC.tan), TD = fur(DOGC.tanD);
-  const NOSE = new THREE.MeshPhysicalMaterial({ color: DOGC.nose, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.2 });
-  const EYE = new THREE.MeshPhysicalMaterial({ color: DOGC.eye, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
-  const SHINE = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const E = (sx, sy, sz) => { const g = new THREE.SphereGeometry(1, 28, 20); g.scale(sx, sy, sz); return g; };
-  const add = (parent, geo, mat, p, r) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; if (p) m.position.set(...p); if (r) m.rotation.set(...r); parent.add(m); return m; };
+  const W = toon(DOGC.white), T = toon(DOGC.tan), TD = toon(DOGC.tanD), K = new THREE.MeshBasicMaterial({ color: DOGC.nose });
   const root = dog.root; scene.add(root);
-  const body = new THREE.Group(); body.position.y = 0.62; root.add(body); dog.body = body;
-  // runder Körper
-  add(body, E(0.31, 0.21, 0.19), W, [0, 0, 0]);
-  add(body, E(0.27, 0.12, 0.198), T, [-0.07, 0.1, 0], [0, 0, 0.05]);           // brauner Sattel
-  const rear = new THREE.Group(); rear.position.set(-0.21, 0.0, 0); body.add(rear); dog.rear = rear;
-  add(rear, E(0.2, 0.21, 0.195), W, [-0.04, 0, 0]);
-  add(rear, E(0.15, 0.16, 0.202), T, [-0.08, 0.07, 0]);                         // brauner Fleck am Po
-  const front = new THREE.Group(); front.position.set(0.19, 0, 0); body.add(front); dog.front = front;
-  add(front, E(0.21, 0.24, 0.19), W, [0.05, 0, 0]);
-  add(front, E(0.13, 0.15, 0.15), W, [0.17, -0.06, 0]);                          // flauschige Brust
-  add(front, new THREE.CylinderGeometry(0.12, 0.16, 0.2, 20), W, [0.18, 0.15, 0], [0, 0, -0.75]); // kurzer Hals
-  add(front, new THREE.CylinderGeometry(0.138, 0.144, 0.055, 30, 1, true), new THREE.MeshStandardMaterial({ color: DOGC.collar, roughness: 0.45, side: THREE.DoubleSide }), [0.16, 0.12, 0], [0, 0, -0.75]);
-  add(front, new THREE.CylinderGeometry(0.034, 0.034, 0.012, 20), new THREE.MeshStandardMaterial({ color: DOGC.gold, metalness: 0.85, roughness: 0.25 }), [0.25, 0.025, 0], [Math.PI / 2, 0, 0]);
-  // großer, runder Kopf
-  const head = new THREE.Group(); head.position.set(0.3, 0.3, 0); front.add(head); dog.head = head;
-  add(head, E(0.19, 0.175, 0.165), T, [0, 0, 0]);
-  add(head, E(0.13, 0.095, 0.15), W, [0.07, -0.08, 0]);                          // helle Wangen
-  add(head, E(0.1, 0.078, 0.092), W, [0.19, -0.06, 0]);                          // kurze Schnauze
-  add(head, E(0.045, 0.036, 0.055), NOSE, [0.285, -0.035, 0]);                   // glänzende Nase
-  add(head, E(0.15, 0.03, 0.045), W, [0.1, 0.12, 0], [0, 0, -0.6]);             // weiße Blesse
-  const jaw = new THREE.Group(); jaw.position.set(0.1, -0.12, 0); head.add(jaw); dog.jaw = jaw;
-  add(jaw, E(0.085, 0.03, 0.065), W, [0.07, -0.005, 0]);
-  dog.tongue = add(jaw, E(0.055, 0.016, 0.042), new THREE.MeshPhysicalMaterial({ color: DOGC.pink, roughness: 0.3, clearcoat: 0.6 }), [0.1, -0.03, 0], [0, 0, -0.45]);
-  // große Augen mit Lichtpunkten
+  const body = new THREE.Group(); body.position.y = 0.63; root.add(body); dog.body = body;
+  // Rumpf
+  body.add(mesh(G.cap(0.27, 0.42), W, { r: [0, 0, Math.PI / 2], s: [1, 1, .95], out: 1.05 }));
+  body.add(mesh(G.sph(0.25), W, { p: [0.3, -0.02, 0], s: [1, 1, .95] }));            // Brust
+  body.add(mesh(G.sph(0.25), T, { p: [-0.12, 0.15, 0], s: [1.2, .55, 1.0] }));       // brauner Sattel
+  body.add(mesh(G.sph(0.2), T, { p: [-0.42, 0.06, 0], s: [.75, 1.0, 1.0] }));        // brauner Fleck am Hinterteil
+  // Hals + Halsband
+  body.add(mesh(G.cap(0.13, 0.16), W, { p: [0.45, 0.17, 0], r: [0, 0, -0.75], out: 1.06 }));
+  // Halsband als Band um den Hals (gleiche Neigung wie der Hals)
+  body.add(mesh(G.cyl(0.142, 0.142, 0.07, 22), toon(DOGC.collar), { p: [0.44, 0.15, 0], r: [0, 0, -0.75], out: 1.06 }));
+  body.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 12), toon(DOGC.gold, 0x5a4000), { p: [0.53, 0.05, 0.0], r: [Math.PI / 2, 0, 0], out: 1.15 }));
+  // Kopf
+  const head = new THREE.Group(); head.position.set(0.6, 0.37, 0); body.add(head); dog.head = head;
+  head.add(mesh(G.sph(0.26, 24, 18), T, { s: [1.0, .95, .98], out: 1.045 }));                   // großer runder Kopf
+  head.add(mesh(G.sph(0.18, 20, 14), W, { p: [0.1, -0.1, 0], s: [1.15, .78, 1.2] }));          // helle Wangen
+  head.add(mesh(G.sph(0.06), W, { p: [0.15, 0.13, 0], r: [0, 0, -0.9], s: [2.4, .32, .7] }));   // Blesse
+  head.add(mesh(G.cap(0.1, 0.06), W, { p: [0.25, -0.08, 0], r: [0, 0, Math.PI / 2], s: [1, 1, 1.1], out: 1.06 })); // kurze Schnauze
+  head.add(mesh(G.sph(0.058, 14, 10), K, { p: [0.355, -0.045, 0], s: [1, .8, 1.1] }));          // Knubbelnase
+  head.add(mesh(G.sph(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), { p: [0.385, -0.025, 0.02], shadow: false }));
+  for (const z of [0.2, -0.2]) head.add(mesh(G.sph(0.045, 12, 8), toon(0xffa2b8), { p: [0.13, -0.08, z], s: [1, .6, .35], shadow: false })); // rosa Bäckchen
+  const jaw = new THREE.Group(); jaw.position.set(0.14, -0.15, 0); head.add(jaw); dog.jaw = jaw;
+  jaw.add(mesh(G.cap(0.06, 0.12), W, { p: [0.08, 0, 0], r: [0, 0, Math.PI / 2] }));
+  dog.tongue = mesh(G.cap(0.045, 0.07), toon(DOGC.pink), { p: [0.1, -0.06, 0], r: [0, 0, 0.3], s: [1, 1, 1.25], shadow: false });
+  jaw.add(dog.tongue);
   dog.eyes = [];
-  for (const z of [0.115, -0.115]) {
-    const e = new THREE.Group(); e.position.set(0.135, 0.035, z); e.rotation.y = z > 0 ? -0.35 : 0.35; head.add(e);
-    add(e, new THREE.SphereGeometry(0.046, 20, 16), EYE);
-    const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), SHINE); s1.position.set(0.03, 0.018, z > 0 ? 0.02 : -0.02); e.add(s1);
-    const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 6), SHINE); s2.position.set(0.036, -0.012, z > 0 ? 0.012 : -0.012); e.add(s2);
+  for (const z of [0.155, -0.155]) {
+    const e = new THREE.Group(); e.position.set(0.17, 0.05, z); e.rotation.y = z > 0 ? -0.45 : 0.45; head.add(e);
+    e.add(mesh(G.sph(0.07, 16, 12), new THREE.MeshBasicMaterial({ color: 0x1c120b }), { s: [0.8, 1.05, 1], shadow: false }));   // große Kulleraugen
+    e.add(mesh(G.sph(0.026, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), { p: [0.045, 0.028, 0], shadow: false }));
+    e.add(mesh(G.sph(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), { p: [0.05, -0.022, 0.012], shadow: false }));
     dog.eyes.push(e);
   }
-  // Augenbrauen-Polster (machen den Blick freundlich)
-  for (const z of [0.1, -0.1]) add(head, E(0.04, 0.02, 0.03), T, [0.13, 0.095, z], [0, 0, 0.2]);
-  // große Schlappohren
-  const es = new THREE.Shape();
-  es.moveTo(0, 0); es.quadraticCurveTo(0.09, 0.07, 0.17, 0.0); es.quadraticCurveTo(0.16, -0.14, 0.06, -0.2); es.quadraticCurveTo(-0.03, -0.1, 0, 0);
-  const eg = new THREE.ExtrudeGeometry(es, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 3, curveSegments: 12 });
-  eg.translate(-0.06, 0, -0.011);
+  // Schlappohren
+  const earShape = new THREE.Shape();
+  earShape.moveTo(0, 0); earShape.quadraticCurveTo(0.09, 0.07, 0.17, 0.0); earShape.quadraticCurveTo(0.15, -0.13, 0.06, -0.19); earShape.quadraticCurveTo(-0.03, -0.1, 0, 0);
+  const earGeo = new THREE.ExtrudeGeometry(earShape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 8 });
+  earGeo.translate(-0.07, 0, -0.011);
   dog.ears = [];
-  for (const z of [0.13, -0.13]) {
-    const e = new THREE.Group(); e.position.set(-0.02, 0.13, z); e.rotation.set(z > 0 ? 0.45 : -0.45, 0, -0.55); head.add(e);
-    add(e, eg, TD); dog.ears.push(e);
+  for (const z of [0.15, -0.15]) {
+    const e = new THREE.Group(); e.position.set(-0.11, 0.2, z * 1.2); e.rotation.set(z > 0 ? 0.45 : -0.45, 0, -0.35); head.add(e);
+    e.add(mesh(earGeo, TD, { out: 1.07, s: 1.65 }));
+    dog.ears.push(e);
   }
-  // kurze, kräftige Beine mit weichen Gelenken
-  function limb(parent, x, y, z, segs, muscle){
-    const joints = []; let p = new THREE.Group(); p.position.set(x, y, z); parent.add(p);
-    for (const sg of segs) {
-      const geo = new THREE.CylinderGeometry(sg.r1, sg.r0, sg.len, 16); geo.translate(0, -sg.len / 2, 0);
-      add(p, geo, W); add(p, new THREE.SphereGeometry(sg.r0, 16, 12), W);
-      if (!joints.length && muscle) add(p, E(...muscle.s), W, muscle.p);
-      joints.push(p);
-      const n = new THREE.Group(); n.position.y = -sg.len; p.add(n); p = n;
-    }
-    add(p, E(0.064, 0.04, 0.056), W, [0.026, -0.012, 0]);                       // runde Pfote
-    return joints;
+  // Beine (Hüfte → Knie → Pfote)
+  function leg(x, y, z, rear){
+    const hip = new THREE.Group(); hip.position.set(x, y, z); body.add(hip);
+    const ur = rear ? 0.09 : 0.075, ul = 0.17;
+    const ug = G.cap(ur, ul); ug.translate(0, -(ul / 2 + ur * 0.6), 0);
+    const up = mesh(ug, rear ? W : W); hip.add(up);
+    const uo = new THREE.Mesh(ug, OUT); uo.scale.set(1.13, 1.04, 1.13); up.add(uo);
+    const knee = new THREE.Group(); knee.position.y = -(ul + ur * 0.9); hip.add(knee);
+    const lr = 0.058, ll = 0.15;
+    const lg = G.cap(lr, ll); lg.translate(0, -(ll / 2 + lr * 0.5), 0);
+    const lo = mesh(lg, W); knee.add(lo);
+    const loo = new THREE.Mesh(lg, OUT); loo.scale.set(1.15, 1.04, 1.15); lo.add(loo);
+    knee.add(mesh(G.sph(0.074, 12, 8), W, { p: [0.03, -(ll + lr * 1.35), 0], s: [1.35, .72, 1.1], out: 1.1 }));
+    return { hip, knee };
   }
-  const FL = [{ len: 0.24, r0: 0.066, r1: 0.046 }, { len: 0.17, r0: 0.046, r1: 0.04 }];
-  const RL = [{ len: 0.2, r0: 0.09, r1: 0.056 }, { len: 0.19, r0: 0.056, r1: 0.044 }, { len: 0.12, r0: 0.044, r1: 0.038 }];
-  const FM = { s: [0.085, 0.13, 0.07], p: [0.005, -0.05, 0] }, RM = { s: [0.12, 0.15, 0.08], p: [0.01, -0.06, 0] };
   dog.legs = {
-    fl: limb(front, 0.06, -0.16, 0.095, FL, FM), fr: limb(front, 0.06, -0.16, -0.095, FL, FM),
-    rl: limb(rear, -0.03, -0.11, 0.1, RL, RM), rr: limb(rear, -0.03, -0.11, -0.1, RL, RM)
+    fl: leg(0.28, -0.1, 0.13, false), fr: leg(0.28, -0.1, -0.13, false),
+    rl: leg(-0.3, -0.08, 0.13, true), rr: leg(-0.3, -0.08, -0.13, true)
   };
-  // Schwanz aus 3 Gliedern
-  let tp = new THREE.Group(); tp.position.set(-0.24, 0.1, 0); rear.add(tp);
-  const tr = [0.042, 0.035, 0.027, 0.018];
-  for (let i = 0; i < 3; i++) {
-    const geo = new THREE.CylinderGeometry(tr[i + 1], tr[i], 0.1, 14); geo.translate(0, 0.05, 0);
-    add(tp, geo, W); add(tp, new THREE.SphereGeometry(tr[i], 14, 10), W);
-    dog.tail.push(tp);
-    const n = new THREE.Group(); n.position.y = 0.1; tp.add(n); tp = n;
-  }
-  add(tp, new THREE.SphereGeometry(0.019, 10, 8), W);
+  // Schwanz
+  const tail = new THREE.Group(); tail.position.set(-0.5, 0.12, 0); body.add(tail); dog.tail = tail;
+  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.07, 0.13, 0), new THREE.Vector3(-0.05, 0.28, 0), new THREE.Vector3(0.02, 0.37, 0)]);
+  tail.add(mesh(new THREE.TubeGeometry(curve, 16, 0.038, 8), W, { out: 1.12 }));
+  tail.add(mesh(G.sph(0.038, 8, 6), W, { p: [0.02, 0.37, 0] }));
+  // Sterne beim Zusammenstoß
+  dog.stars = new THREE.Group(); head.add(dog.stars); dog.stars.position.set(0, 0.38, 0); dog.stars.visible = false;
+  for (let i = 0; i < 3; i++) dog.stars.add(mesh(new THREE.OctahedronGeometry(0.06), toon(0xffe14d, 0x806000), { p: [Math.cos(i * 2.09) * .22, 0, Math.sin(i * 2.09) * .22], shadow: false }));
 })();
 
-// Grundhaltung der Gelenke (Winkel um die Querachse; + = nach vorne)
-const NEUTRAL = { f: [0.04, -0.04], r: [0.45, -0.95, 0.5] };
-const GAIT = { rl: 0.0, rr: 0.08, fl: 0.5, fr: 0.58 };
-// weiche Schrittkurve: alles Sinusbewegungen → kein Ruckeln
-function gaitLeg(p, front, A, duck){
-  const w = p * Math.PI * 2;
-  const a = A * Math.cos(w);                       // vor und zurück
-  const lift = Math.max(0, Math.sin(w)) ** 1.5;    // Pfote anheben nur beim Zurückschwingen
-  if (front) { const base = duck ? [0.45, -1.4] : NEUTRAL.f; return [base[0] + a, base[1] - lift * (duck ? 0.7 : 1.45)]; }
-  const base = duck ? [0.95, -1.85, 1.15] : NEUTRAL.r;
-  return [base[0] + a * 0.85, base[1] - lift * (duck ? 0.45 : 0.85), base[2] + lift * (duck ? 0.45 : 0.8)];
-}
-const lerpN = (a, b, k) => a + (b - a) * k;
-function setLeg(j, ang, k){ for (let i = 0; i < j.length; i++) j[i].rotation.z = lerpN(j[i].rotation.z, ang[i], k); }
-
 function animateDog(dt, pose, speed){
-  dog.t += dt;
-  const t = dog.t, L = dog.legs, b = dog.body;
-  const kS = Math.min(1, dt * 10), kF = Math.min(1, dt * 22);
-  if (P.ground && !dog.wasGround) dog.land = 1;
-  dog.wasGround = P.ground; dog.land = Math.max(0, dog.land - dt * 4);
-  if (pose !== 'dead') dog.deadT = 0; else dog.deadT += dt;
-
-  let tgt = { by: 0.62, bp: 0, fr: 0, rr: 0, hx: 0.3, hy: 0.3, hp: 0, hyaw: 0, hroll: 0, earBase: -0.55, jaw: -0.25, tongue: true, squint: 0, tailUp: 0.5, wag: 7, wagAmp: 0.3 };
+  const L = dog.legs, b = dog.body;
+  const lerp = (a, c, k) => a + (c - a) * Math.min(1, k);
+  const k = dt * 14;
+  let tgt = { fl: 0, fr: 0, rl: 0, rr: 0, kf: 0, kr: 0, by: 0.63, bp: 0, hy: 0.37, hx: 0.6, hp: 0 };
+  const t = performance.now() / 1000;
   if (pose === 'run' || pose === 'duck') {
-    const duck = pose === 'duck';
-    const freq = 2.0 + speed * 0.06;               // ruhiger Rhythmus
-    dog.ph = (dog.ph + dt * freq) % 1;
-    const ph = dog.ph, w = ph * Math.PI * 2;
-    const A = duck ? 0.45 : 0.7;
-    setLeg(L.rl, gaitLeg((ph + GAIT.rl) % 1, false, A, duck), kF);
-    setLeg(L.rr, gaitLeg((ph + GAIT.rr) % 1, false, A, duck), kF);
-    setLeg(L.fl, gaitLeg((ph + GAIT.fl) % 1, true, A, duck), kF);
-    setLeg(L.fr, gaitLeg((ph + GAIT.fr) % 1, true, A, duck), kF);
-    const flex = Math.cos(w);
-    tgt.fr = -flex * 0.05; tgt.rr = flex * 0.055;
-    tgt.bp = Math.sin(w + 0.6) * 0.035;
-    tgt.by = (duck ? 0.47 : 0.61) + (0.5 + 0.5 * Math.sin(w + 2.2)) * 0.03;
-    if (duck) { tgt.fr -= 0.3; tgt.hy = 0.16; tgt.hx = 0.33; tgt.earBase = -0.2; tgt.tailUp = 0.2; tgt.wagAmp = 0.15; }
-    tgt.hp = -(tgt.bp + tgt.fr) * 0.8 + (duck ? 0.25 : 0);
-    tgt.jaw = -0.4; tgt.wag = 9;
-  } else if (pose === 'jump') {
-    const k = Math.max(-1, Math.min(1, P.vy / 8.4)), up = (k + 1) / 2;
-    setLeg(L.fl, [lerpN(1.0, 0.75, up), lerpN(-0.3, -1.6, up)], kS);
-    setLeg(L.fr, [lerpN(0.9, 0.65, up), lerpN(-0.4, -1.5, up)], kS);
-    setLeg(L.rl, [lerpN(0.95, -0.5, up), lerpN(-1.8, -0.6, up), lerpN(1.3, 0.3, up)], kS);
-    setLeg(L.rr, [lerpN(0.85, -0.4, up), lerpN(-1.7, -0.65, up), lerpN(1.25, 0.35, up)], kS);
-    tgt.bp = k * 0.18; tgt.by = 0.61; tgt.hp = -tgt.bp * 0.6; tgt.earBase = -0.55 + k * 0.35; tgt.jaw = -0.3; tgt.tailUp = 0.3 + up * 0.4;
-  } else if (pose === 'dead') {
-    const d = dog.deadT;
-    setLeg(L.rl, [1.25, -2.3, 1.5], kS); setLeg(L.rr, [1.2, -2.25, 1.45], kS);
-    setLeg(L.fl, [-0.45, 0.05], kS); setLeg(L.fr, [-0.4, 0.02], kS);
-    tgt.by = 0.5; tgt.bp = 0.45; tgt.rr = 0.15; tgt.hp = -0.35;
-    tgt.hroll = Math.sin(d * 18) * 0.3 * Math.max(0, 1 - d * 1.1);
-    tgt.squint = d < 0.9 ? 1 : 0; tgt.earBase = -0.3; tgt.jaw = -0.1; tgt.tongue = d > 0.9;
-    tgt.tailUp = 0.1; tgt.wag = 4; tgt.wagAmp = d > 1 ? 0.25 : 0.05;
-  } else { // idle
-    setLeg(L.fl, NEUTRAL.f, kS); setLeg(L.fr, NEUTRAL.f, kS); setLeg(L.rl, NEUTRAL.r, kS); setLeg(L.rr, NEUTRAL.r, kS);
-    tgt.by = 0.62 + Math.sin(t * 2.2) * 0.004; tgt.hyaw = Math.sin(t * 0.5) * 0.3; tgt.hp = Math.sin(t * 0.8) * 0.04;
-    tgt.hroll = Math.sin(t * 0.4) * 0.15; tgt.jaw = -0.32;
+    dog.ph += dt * (2.1 + speed * 0.08) * Math.PI * 2;
+    const p = dog.ph, amp = pose === 'duck' ? 0.55 : 0.82;
+    tgt.fl = Math.sin(p) * amp; tgt.fr = Math.sin(p + 0.4) * amp;
+    tgt.rl = Math.sin(p + Math.PI) * amp * 0.9; tgt.rr = Math.sin(p + Math.PI + 0.4) * amp * 0.9;
+    tgt.kf = -Math.max(0, Math.sin(p + 1.7)) * 1.2; tgt.kr = Math.max(0, Math.sin(p + Math.PI - 1.3)) * 1.0;
+    tgt.by = 0.63 + (0.5 + 0.5 * Math.sin(p * 1 - 0.6)) * 0.04;
+    tgt.bp = Math.sin(p + 1.2) * 0.045;
+    if (pose === 'duck') { tgt.by = 0.42; tgt.kf -= 0.7; tgt.kr += 0.8; tgt.hy = 0.14; tgt.hx = 0.66; tgt.hp = -0.12; tgt.bp *= .5; }
+    // direkt setzen (schnelle Bewegung)
+    L.fl.hip.rotation.z = tgt.fl; L.fr.hip.rotation.z = tgt.fr; L.rl.hip.rotation.z = tgt.rl; L.rr.hip.rotation.z = tgt.rr;
+    L.fl.knee.rotation.z = tgt.kf; L.fr.knee.rotation.z = tgt.kf * 0.95; L.rl.knee.rotation.z = tgt.kr; L.rr.knee.rotation.z = tgt.kr * 0.95;
+    b.position.y = lerp(b.position.y, tgt.by, dt * 14); b.rotation.z = lerp(b.rotation.z, tgt.bp, dt * 14);
+    dog.head.rotation.z = lerp(dog.head.rotation.z, -tgt.bp * 0.9 + tgt.hp, dt * 10);
+    dog.ears.forEach((e, i) => e.rotation.z = lerp(e.rotation.z, -0.5 + Math.sin(p + 1 + i * .3) * 0.18, dt * 12));
+    dog.tail.rotation.set(Math.sin(t * 11) * 0.32, 0, -0.35 + Math.sin(p) * 0.1);
+    dog.jaw.rotation.z = -0.35; dog.tongue.visible = true;
+  } else {
+    if (pose === 'jump') { tgt = { ...tgt, fl: 1.0, fr: 0.85, rl: -1.0, rr: -0.85, kf: -0.4, kr: 0.35, bp: P.vy > 0 ? 0.18 : -0.12 }; }
+    if (pose === 'idle') { tgt.hp = Math.sin(t * 1.6) * 0.06; tgt.by = 0.63 + Math.sin(t * 3) * 0.008; }
+    if (pose === 'dead') { tgt.by = 0.55; tgt.bp = -0.06; tgt.kf = -0.3; tgt.kr = 0.3; tgt.fl = 0.3; tgt.fr = 0.25; tgt.rl = -0.3; tgt.rr = -0.25; }
+    for (const n of ['fl', 'fr', 'rl', 'rr']) L[n].hip.rotation.z = lerp(L[n].hip.rotation.z, tgt[n], k);
+    L.fl.knee.rotation.z = lerp(L.fl.knee.rotation.z, tgt.kf, k); L.fr.knee.rotation.z = L.fl.knee.rotation.z;
+    L.rl.knee.rotation.z = lerp(L.rl.knee.rotation.z, tgt.kr, k); L.rr.knee.rotation.z = L.rl.knee.rotation.z;
+    b.position.y = lerp(b.position.y, tgt.by, k); b.rotation.z = lerp(b.rotation.z, tgt.bp, k);
+    dog.head.rotation.z = lerp(dog.head.rotation.z, tgt.hp, k);
+    dog.head.rotation.x = pose === 'idle' ? Math.sin(t * 1.2) * 0.12 : lerp(dog.head.rotation.x, 0, k);
+    dog.ears.forEach(e => e.rotation.z = lerp(e.rotation.z, pose === 'jump' ? -0.15 : -0.5, k));
+    dog.tail.rotation.set(Math.sin(t * (pose === 'dead' ? 0 : 11)) * 0.45, 0, lerp(dog.tail.rotation.z, pose === 'dead' ? 0.5 : -0.3, k));
+    dog.jaw.rotation.z = pose === 'dead' ? -0.05 : -0.3; dog.tongue.visible = pose !== 'dead';
   }
-  // alles weich nachführen (kein Zittern)
-  const kB = Math.min(1, dt * 12);
-  b.position.y = lerpN(b.position.y, tgt.by - dog.land * 0.07, kB); b.rotation.z = lerpN(b.rotation.z, tgt.bp, kB);
-  dog.front.rotation.z = lerpN(dog.front.rotation.z, tgt.fr, kB); dog.rear.rotation.z = lerpN(dog.rear.rotation.z, tgt.rr, kB);
-  const h = dog.head;
-  h.position.x = lerpN(h.position.x, tgt.hx, kS); h.position.y = lerpN(h.position.y, tgt.hy, kS);
-  h.rotation.z = lerpN(h.rotation.z, tgt.hp, kS); h.rotation.y = lerpN(h.rotation.y, tgt.hyaw, kS * 0.5);
-  h.rotation.x = lerpN(h.rotation.x, tgt.hroll, pose === 'dead' ? kF : kS * 0.5);
-  dog.jaw.rotation.z = lerpN(dog.jaw.rotation.z, tgt.jaw, kS); dog.tongue.visible = tgt.tongue;
-  const blink = (t % 4) > 3.88;
-  dog.eyes.forEach(e => e.scale.y = lerpN(e.scale.y, tgt.squint || blink ? 0.12 : 1, Math.min(1, dt * 25)));
-  // Ohren: sanfte Feder, angetrieben von geglätteter Auf-/Ab-Bewegung
-  const wy = b.position.y + P.y, vy = (wy - dog.prevY) / Math.max(dt, 1e-3); dog.prevY = wy;
-  dog.vyS = lerpN(dog.vyS, vy, Math.min(1, dt * 6));
-  dog.ears.forEach((e, i) => {
-    const s = dog.ear[i];
-    const target = tgt.earBase + Math.max(-0.35, Math.min(0.35, dog.vyS * 0.04));
-    s.v += ((target - s.a) * 60 - s.v * 9) * dt; s.a += s.v * dt;
-    e.rotation.z = s.a;
-  });
-  // Schwanz wedelt, Glieder folgen weich
-  for (let i = 0; i < dog.tail.length; i++) {
-    const seg = dog.tail[i];
-    const wagNow = Math.sin(t * tgt.wag - i * 0.6) * tgt.wagAmp;
-    const up = i === 0 ? -(0.55 - tgt.tailUp) : 0.15;
-    seg.rotation.z = lerpN(seg.rotation.z, up, Math.min(1, dt * 6));
-    seg.rotation.x = lerpN(seg.rotation.x, wagNow, Math.min(1, dt * 10));
-  }
+  dog.head.position.y = lerp(dog.head.position.y, tgt.hy, k); dog.head.position.x = lerp(dog.head.position.x, tgt.hx, k);
+  const closed = pose === 'dead';
+  const blink = (t % 4.2) > 4.08;
+  dog.eyes.forEach(e => e.scale.y = lerp(e.scale.y, closed || blink ? 0.12 : 1, dt * 25));
+  dog.stars.visible = closed; if (closed) dog.stars.rotation.y += dt * 5;
 }
 
 /* ============================================================
@@ -556,7 +433,7 @@ function makeObstacle(type){
   const g = new THREE.Group();
   let w, h, y0 = 0;
   if (type === 'hydrant') {
-    const R = toon(0xd02a26, 0, { roughness: 0.42, metalness: 0.25 }), Rd = toon(0xa01c1a, 0, { roughness: 0.5, metalness: 0.3 });
+    const R = toon(0xd9302c), Rd = toon(0xa81f1d);
     g.add(mesh(G.cyl(.24, .26, .12), Rd, { p: [0, .06, 0], out: 1.06 }));
     g.add(mesh(G.cyl(.17, .19, .5), R, { p: [0, .37, 0], out: 1.06 }));
     g.add(mesh(G.cyl(.21, .21, .07), Rd, { p: [0, .62, 0], out: 1.06 }));
@@ -566,26 +443,26 @@ function makeObstacle(type){
     g.add(mesh(G.cyl(.08, .08, .12), Rd, { p: [.2, .42, 0], r: [0, 0, Math.PI / 2], out: 1.1 }));
     w = .48; h = .86;
   } else if (type === 'bush') {
-    const c = leafMats[1];
-    [[0, .34, 0, .4], [.32, .28, .05, .32], [-.32, .3, -.04, .33], [.05, .56, 0, .3]].forEach(([x, y, z, r]) => g.add(mesh(foliageGeos[(x * 10 | 0) & 3], c, { p: [x, y, z], s: r })));
+    const c = toon(0x3f9a2a);
+    [[0, .34, 0, .4], [.32, .28, .05, .32], [-.32, .3, -.04, .33], [.05, .56, 0, .3]].forEach(([x, y, z, r]) => g.add(mesh(G.sph(r, 12, 9), c, { p: [x, y, z], out: 1.06, outMat: OUT_G })));
     for (let i = 0; i < 6; i++) g.add(mesh(flowerGeo, toon([0xff7aa8, 0xffe14d, 0xffffff][i % 3]), { p: [rnd(-.4, .4), rnd(.3, .7), .3], shadow: false }));
     w = 1.0; h = .78;
   } else if (type === 'log') {
-    const bark = barkMat;
+    const bark = toon(0x7a4c27);
     g.add(mesh(G.cyl(.27, .27, 1.3, 14), bark, { p: [0, .27, 0], r: [0, 0, Math.PI / 2], out: 1.05 }));
     for (const x of [.66, -.66]) g.add(mesh(G.cyl(.23, .23, .02, 14), toon(0xe2b77a), { p: [x, .27, 0], r: [0, 0, Math.PI / 2] }));
     g.add(mesh(G.sph(.08, 10, 6), toon(0xe84a3a), { p: [.2, .55, .1], s: [1, .5, 1] }));
     g.add(mesh(G.cyl(.025, .03, .07), toon(0xfff3dc), { p: [.2, .5, .1] }));
     w = 1.32; h = .56;
   } else if (type === 'bin') {
-    const c = toon(0x3e7d58, 0, { roughness: 0.5, metalness: 0.45 }), d = toon(0x2d5f42, 0, { roughness: 0.45, metalness: 0.5 });
+    const c = toon(0x3e8a5c), d = toon(0x2d6a45);
     g.add(mesh(G.cyl(.25, .21, .85, 16), c, { p: [0, .425, 0], out: 1.05 }));
     g.add(mesh(G.cyl(.28, .28, .07, 16), d, { p: [0, .88, 0], out: 1.06 }));
     for (let i = 0; i < 3; i++) g.add(mesh(G.cyl(.255, .235, .03, 16), d, { p: [0, .2 + i * .25, 0] }));
     w = .56; h = .92;
   } else if (type === 'fence') {
     for (const x of [-.65, .65]) g.add(mesh(G.box(.13, .82, .13), WOOD_D, { p: [x, .41, 0], out: 1.06 }));
-    for (const y of [.35, .66]) g.add(mesh(G.box(1.45, .11, .07), WOOD, { p: [0, y, 0], out: 1.05 }));
+    for (const y of [.35, .66]) g.add(mesh(G.box(1.45, .11, .07), WOOD, { p: [0, y, 0.1], out: 1.05 }));
     w = 1.45; h = .82;
   } else if (type.startsWith('bird')) {
     const B = toon(0x3d7fd8), Wh = toon(0xffffff);
@@ -606,7 +483,7 @@ function makeObstacle(type){
 }
 const obstacles = [], bones = [];
 const boneGeoBar = G.cyl(.055, .055, .4, 10), boneGeoEnd = G.sph(.085, 12, 8);
-const BONE = toon(DOGC.gold, 0x4a3000, { metalness: 0.75, roughness: 0.28 });
+const BONE = toon(DOGC.gold, 0x6b4a00);
 function makeBone(){
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
   inner.add(mesh(boneGeoBar, BONE, { r: [0, 0, Math.PI / 2], out: 1.12 }));
@@ -771,10 +648,8 @@ function update(dt){
   }
   // Deko bewegen
   grassTex.offset.x += move / (240 / 36); pathTex.offset.x += move / (240 / 60);
-  for (const r of [stonesF, stonesB, slabs, posts, rails1, rails2, flowers]) updRow(r, move);
-  grassU.uScroll.value += move; grassU.uTime.value += dt;
-  for (const t of trees) { t.x -= move; if (t.x < XMIN - 4) placeTree(t, t.x + SPAN + 8); t.g.position.x = t.x;
-    const cr = t.g.userData.crown; if (cr) { const sd = t.g.userData.seed, tt = grassU.uTime.value; cr.rotation.z = Math.sin(tt * 0.6 + sd) * 0.01; cr.rotation.x = Math.sin(tt * 0.5 + sd * 2) * 0.008; } }
+  for (const r of [stonesF, stonesB, slabs, posts, rails1, rails2, tufts, flowers]) updRow(r, move);
+  for (const t of trees) { t.x -= move; if (t.x < XMIN - 4) placeTree(t, t.x + SPAN + 8); t.g.position.x = t.x; }
   for (const b of bushes) { b.x -= move; if (b.x < XMIN) b.x += SPAN + rnd(0, 2); b.g.position.x = b.x; }
   for (const d of decos) { d.x -= move; if (d.x < XMIN) d.x += SPAN; d.g.position.x = d.x; }
   for (const h of hills) { h.position.x -= move * 0.12; if (h.position.x < -60) h.position.x += 182; }
