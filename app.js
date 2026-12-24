@@ -1092,6 +1092,51 @@ if (ONLINE) {
 } else { renderAccount(); loadBoard(); }
 
 /* ============================================================
+   App-Update (nur in der Android-App)
+   ============================================================ */
+const APK_URL = 'https://github.com/Pakluma/NoobMAIN_Slush-Run/releases/latest/download/Slush-Runner.apk';
+const RELEASE_API = 'https://api.github.com/repos/Pakluma/NoobMAIN_Slush-Run/releases/latest';
+const CAP = window.Capacitor;
+const IS_APP = !!(CAP && typeof CAP.isNativePlatform === 'function' && CAP.isNativePlatform());
+let latestBuild = 0;
+function openApkDownload(){
+  // github.com gehört nicht zur App → öffnet sich im Browser des Handys und lädt die neue APK
+  location.href = APK_URL;
+}
+async function appBuild(){
+  try { const info = await CAP.Plugins.App.getInfo(); $('appVer').textContent = info.version + ' (Build ' + info.build + ')'; return parseInt(info.build, 10) || 0; }
+  catch (e) { $('appVer').textContent = 'ältere Version'; return 0; }
+}
+async function checkUpdate(manual){
+  if (!IS_APP) return;
+  const st = $('updStatus');
+  if (manual) st.textContent = 'Suche nach Updates …';
+  const mine = await appBuild();
+  try {
+    const r = await fetch(RELEASE_API, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    latestBuild = parseInt(String(d.tag_name || '').replace(/\D/g, ''), 10) || 0;
+    if (latestBuild > mine) {
+      $('updBar').hidden = false;
+      $('updText').textContent = 'Neue App-Version 1.0.' + latestBuild + ' verfügbar!';
+      $('updCheck').textContent = 'Update installieren';
+      st.textContent = 'Version 1.0.' + latestBuild + ' ist verfügbar. Nach dem Herunterladen die Datei öffnen und „Aktualisieren“ tippen.' + (mine === 0 ? ' Falls Android meldet, dass die App nicht installiert werden kann: alte App einmal deinstallieren und neu installieren (nur dieses eine Mal nötig).' : '');
+    } else if (manual) {
+      st.textContent = 'Du hast schon die neueste Version. 👍';
+    }
+  } catch (e) {
+    if (manual) st.textContent = 'Update-Prüfung gerade nicht möglich. Bitte später nochmal versuchen.';
+  }
+}
+if (IS_APP) {
+  $('appBox').hidden = false;
+  $('updBtn').onclick = openApkDownload;
+  $('updCheck').onclick = () => { if (latestBuild && $('updCheck').textContent === 'Update installieren') openApkDownload(); else checkUpdate(true); };
+  setTimeout(() => checkUpdate(false), 1500);
+}
+
+/* ============================================================
    App (PWA)
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }

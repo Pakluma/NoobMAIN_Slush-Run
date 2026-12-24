@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://static-cdn.jtvnw.net; font-src 'self'; connect-src 'self' https://ucyrtzznjxgqcudcfsam.supabase.co wss://ucyrtzznjxgqcudcfsam.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://static-cdn.jtvnw.net; font-src 'self'; connect-src 'self' https://ucyrtzznjxgqcudcfsam.supabase.co wss://ucyrtzznjxgqcudcfsam.supabase.co https://api.github.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>NoobMAIN Slush Runner</title>
 <meta name="theme-color" content="#0b1226">
@@ -33,6 +33,10 @@
   /* Kopf mit Logos */
   header{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 12px;position:relative}
   header .pak{position:absolute;left:0;top:50%;transform:translateY(-50%);height:clamp(44px,8vw,64px);border-radius:12px;box-shadow:0 0 0 2px var(--twitch),0 0 18px rgba(145,70,255,.5)}
+  #updBar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:14px;
+    background:linear-gradient(90deg,#3a2a00,#5a3d00);border:1px solid #ffcf5a;color:#fff3cf;font-size:15px;font-weight:600}
+  #updBar[hidden]{display:none}
+  #updBar button{border:0;border-radius:10px;padding:9px 14px;font:700 15px var(--f);color:#3a2600;background:linear-gradient(180deg,#ffe07a,#ffbf2e);cursor:pointer;min-height:42px}
   header .glogo{height:clamp(84px,17vw,150px);width:auto;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
 </style>
 </head>
@@ -42,6 +46,7 @@
     <img class="pak" src="logo.jpg" alt="Pakluma">
     <img class="glogo" src="game-logo.png" alt="NoobMAIN Slush Runner by Pakluma">
   </header>
+  <div id="updBar" hidden><span id="updText">Eine neue Version der App ist verfügbar!</span><button id="updBtn" type="button">Jetzt aktualisieren</button></div>
 
   <style>
     .layout{display:grid;gap:14px}
@@ -278,6 +283,11 @@
   <div class="opt"><span>Ton</span><div class="seg"><button id="sndOn" type="button">An</button><button id="sndOff" type="button">Aus</button></div></div>
   <div class="opt"><span>Grafik</span><div class="seg"><button id="gfxHi" type="button">Schön</button><button id="gfxLo" type="button">Flüssig</button></div></div>
   <p class="help">„Flüssig“ schaltet Schatten aus und senkt die Auflösung – hilft auf älteren Handys.</p>
+  <div id="appBox" hidden>
+    <div class="opt"><span>App-Version</span><span id="appVer" style="color:var(--mut)">–</span></div>
+    <button class="btn2" id="updCheck" type="button" style="width:100%">Nach Updates suchen</button>
+    <p class="help" id="updStatus"></p>
+  </div>
   <div class="dlg-actions">
     <button class="btn2" id="setFs" type="button">Vollbild</button>
     <button class="btn2" id="setLogout" type="button" hidden>Abmelden</button>

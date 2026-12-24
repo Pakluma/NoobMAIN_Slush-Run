@@ -13,6 +13,11 @@ on:
 permissions:
   contents: write
 
+# nie zwei Bauvorgänge gleichzeitig (wichtig für den Signierschlüssel)
+concurrency:
+  group: apk-build
+  cancel-in-progress: false
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -45,7 +50,7 @@ jobs:
           cp icons/icon-background-1024.png app/assets/icon-background.png
           cd app
           npm init -y > /dev/null
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
           # Die App lädt immer die aktuelle Version des Spiels von GitHub Pages.
           # So musst du die APK nur einmal verteilen – Änderungen am Spiel kommen automatisch.
           cat > capacitor.config.json <<EOF
@@ -61,18 +66,55 @@ jobs:
           }
           EOF
           npx cap add android
+          # Versionsnummer = Build-Nummer → die App erkennt Updates und Android erlaubt das Drüberinstallieren
+          sed -i "s/versionCode 1\b/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
 
       - name: App-Symbol einsetzen
         continue-on-error: true
         working-directory: app
         run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#140c33' --iconBackgroundColorDark '#140c33' --splashBackgroundColor '#140c33' --splashBackgroundColorDark '#140c33'
 
+      # Fester Signierschlüssel: wird beim ersten Mal hier bei GitHub erzeugt und nur VERSCHLÜSSELT im Repo gespeichert.
+      # Das Passwort kennt nur das Repo-Geheimnis SIGNING_PASSWORD (Settings → Secrets and variables → Actions).
+      - name: Signierschlüssel vorbereiten
+        id: key
+        env:
+          PW: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$PW" ]; then echo "Kein SIGNING_PASSWORD hinterlegt – baue Test-APK"; echo "mode=debug" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ ! -f signing/release.jks.enc ]; then
+            mkdir -p signing
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -alias slush -keyalg RSA -keysize 4096 -validity 36500 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=Pakluma, O=NoobMAIN, C=DE"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt -in "$RUNNER_TEMP/release.jks" -out signing/release.jks.enc -pass env:PW
+            git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add signing/release.jks.enc
+            git commit -m "Signierschlüssel (verschlüsselt) angelegt [skip ci]"
+            git push
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in signing/release.jks.enc -out "$RUNNER_TEMP/release.jks" -pass env:PW
+          fi
+          echo "mode=release" >> "$GITHUB_OUTPUT"
+
       - name: APK bauen
         working-directory: app/android
+        env:
+          PW: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Slush-Runner.apk"
+          if [ "${{ steps.key.outputs.mode }}" = "release" ]; then
+            ./gradlew assembleRelease --no-daemon
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias slush --ks-pass env:PW --key-pass env:PW \
+              --out "$GITHUB_WORKSPACE/Slush-Runner.apk" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify "$GITHUB_WORKSPACE/Slush-Runner.apk"
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Slush-Runner.apk"
+          fi
+          rm -f "$RUNNER_TEMP/release.jks"
 
       - name: APK unter "Releases" bereitstellen
         env:
@@ -80,6 +122,6 @@ jobs:
         run: |
           gh release create "app-${{ github.run_number }}" Slush-Runner.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Slush Runner App (Build ${{ github.run_number }})" \
+            --title "Slush Runner App 1.0.${{ github.run_number }}" \
             --notes "Android-App für NoobMAIN Slush Runner. Installieren: Datei aufs Handy laden, öffnen und Installation aus unbekannten Quellen erlauben." \
             --latest
