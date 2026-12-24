@@ -44,7 +44,7 @@ jobs:
           GAME_URL="https://${OWNER}.github.io/${REPO}/"
           echo "Spiel-Adresse: $GAME_URL"
           mkdir -p app/www app/assets
-          cp index.html app.js config.js manifest.json sw.js title.jpg logo.jpg game-logo.png slush-dog.png slush-rig.json app/www/
+          cp index.html app.js config.js manifest.json sw.js title.jpg logo.jpg game-logo.png slush-dog.png slush-rig.json park-bg.webp park-path.webp park-grass.webp app/www/
           cp -r icons vendor app/www/
           cp icons/icon-1024.png app/assets/icon-only.png
           cp icons/icon-foreground-1024.png app/assets/icon-foreground.png

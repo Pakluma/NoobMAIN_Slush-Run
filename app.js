@@ -198,11 +198,22 @@ const glowTex = canvasTex(64, 64, (g, w) => {
 /* ============================================================
    Boden, Weg, Steine, Zaun
    ============================================================ */
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 200), new THREE.MeshLambertMaterial({ map: grassTex }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 200), new THREE.MeshLambertMaterial({ map: grassTex, color: 0x9fb87c }));
 ground.rotation.x = -Math.PI / 2; ground.position.set(20, 0, -60); ground.receiveShadow = true; scene.add(ground);
 grassTex.repeat.set(36, 30);
 const path = new THREE.Mesh(new THREE.PlaneGeometry(240, 2.7), new THREE.MeshLambertMaterial({ map: pathTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 path.rotation.x = -Math.PI / 2; path.position.set(20, 0.02, 0); path.receiveShadow = true; scene.add(path);
+// gemalte Texturen aus dem Park-Bild
+const texLoader = new THREE.TextureLoader();
+function paintTex(url, rx, cb){
+  const t = texLoader.load(url, cb); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.repeat.set(rx, 1); return t;
+}
+const pathPaint = paintTex('park-path.webp', 240 / (2.7 * 1240 / 90));
+path.material.map = pathPaint; path.material.color.setHex(0xffffff); path.material.needsUpdate = true;
+const frontPaint = paintTex('park-grass.webp', 240 / (0.6 * 1900 / 57)); frontPaint.wrapT = THREE.MirroredRepeatWrapping; frontPaint.repeat.y = 8 / 0.6;
+const front = new THREE.Mesh(new THREE.PlaneGeometry(240, 8), new THREE.MeshLambertMaterial({ map: frontPaint, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+front.rotation.x = -Math.PI / 2; front.position.set(20, 0.012, 1.35 + 4); front.receiveShadow = true; scene.add(front);
 
 const XMIN = -16, SPAN = 64; // Bereich, in dem Deko wiederverwendet wird
 const dummy = new THREE.Object3D();
@@ -257,8 +268,10 @@ const petalGeo = new THREE.CylinderGeometry(.11, .11, .02, 10), heartGeo = new T
 const daisyPos = [];
 const daisies = instRow(petalGeo, toon(0xffffff), 46, SPAN / 46, (i, x) => { const it = { x: x + rnd(0, .8), y: .2, z: rnd(1.75, 3.1), rx: .95, sx: 1, sy: 1, sz: 1 }; daisyPos.push(it); return it; });
 const hearts = instRow(heartGeo, toon(0xffc21a), 46, SPAN / 46, (i, x) => ({ x: daisyPos[i].x, y: .214, z: daisyPos[i].z + .016, rx: .95, sx: 1, sy: .6, sz: 1 }));
+[daisies, hearts, flowers].forEach(m => scene.remove(m));
 for (let i = 0; i < 46; i++) { daisies.setColorAt(i, tuftCol.setHex(i % 3 === 0 ? 0xffd21f : 0xffffff)); hearts.setColorAt(i, tuftCol.setHex(i % 3 === 0 ? 0xe8a400 : 0xffc21a)); }
 const clover = instRow(new THREE.SphereGeometry(.16, 7, 5), toon(0x3f8f2c), 60, SPAN / 60, (i, x) => ({ x: x + rnd(0, .8), y: .03, z: rnd(1.9, 3.2), sx: rnd(.6, 1.1), sy: .35, sz: rnd(.6, 1.0) }));
+scene.remove(clover); scene.remove(slabs); scene.remove(tufts);
 
 /* ============================================================
    Bäume, Büsche, Hügel, Wolken, Deko
@@ -349,7 +362,7 @@ function placeTree(t, x){
   t.g.position.set(x, 0, far ? rnd(-20, -32) : rnd(-6.5, -13));
   const s = far ? rnd(1.2, 1.6) : rnd(.8, 1.1); t.g.scale.setScalar(s); t.g.rotation.y = rnd(0, 6);
 }
-for (let i = 0; i < 20; i++) {
+for (let i = 0; i < 0; i++) {
   const far = i >= 10;
   const kinds = ['oak', 'oak', 'oak', 'birch', 'oak', 'autumn', 'oak', 'willow', 'birch', 'oak'];
   const t = { g: makeTree(!far, kinds[i % 10]), far, x: 0 };
@@ -366,7 +379,7 @@ function makeBush(){
   return bake(g);
 }
 const bushes = [];
-for (let i = 0; i < 10; i++) {
+for (let i = 0; i < 0; i++) {
   const b = { g: makeBush(), x: XMIN + i * (SPAN / 10) + rnd(0, 3) };
   b.g.position.set(b.x, 0, rnd(-2.7, -3.6)); b.g.scale.setScalar(rnd(.8, 1.3)); scene.add(b.g); bushes.push(b);
 }
@@ -424,8 +437,8 @@ function makeLamp(){
 }
 const decos = [];
 // 5 Laternen gleichmäßig verteilt, dazwischen 2 Bänke
-for (let i = 0; i < 5; i++) { const g = makeLamp(), d = { g, x: XMIN + 3 + i * (SPAN / 5) }; g.position.set(d.x, 0, -2.45); scene.add(g); decos.push(d); }
-for (let i = 0; i < 2; i++) { const g = makeBench(), d = { g, x: XMIN + 9.4 + i * (SPAN / 2) }; g.position.set(d.x, 0, -3.1); scene.add(g); decos.push(d); }
+for (let i = 0; i < 0; i++) { const g = makeLamp(), d = { g, x: XMIN + 3 + i * (SPAN / 5) }; g.position.set(d.x, 0, -2.45); scene.add(g); decos.push(d); }
+for (let i = 0; i < 0; i++) { const g = makeBench(), d = { g, x: XMIN + 9.4 + i * (SPAN / 2) }; g.position.set(d.x, 0, -3.1); scene.add(g); decos.push(d); }
 // Kulissen aus dem Park-Bild
 const WATER = toon(0x4fb6e6), STONE = toon(0xa7a29a), STONE_D = toon(0x8c877f);
 function makePond(){
@@ -493,36 +506,52 @@ function makeRoses(){
 // Kulissen laufen mit dem Weg mit; jede hat ihren festen Abstand zum Weg
 const props = [];
 function addProp(g, x, z, ry = 0){ g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); props.push({ g, x }); }
-addProp(makeBridge(), XMIN + 6, -15, 0);
-addProp(makePond(), XMIN + 27, -17);
-addProp(makeGazebo(), XMIN + 47, -19, .3);
-addProp(makeLogs(), XMIN + 15, -4.3, .1);
-addProp(makeHoops(), XMIN + 36, -4.6, -.08);
-addProp(makeSign(), XMIN + 22.5, -2.6, -.15);
-addProp(makeSign(), XMIN + 56, -2.6, .1);
-addProp(makeRoses(), XMIN + 12, -3.4);
-addProp(makeRoses(), XMIN + 30, -3.3);
-addProp(makeRoses(), XMIN + 52, -3.5);
-// Stadt-Silhouette ganz hinten
-{
-  const g = new THREE.Group(), cols = [0x8aa6c8, 0x9bb4d2, 0x7f9cc0];
-  let x = -70;
-  while (x < 110) {
-    const w = rnd(3, 7), h = rnd(5, 17);
-    g.add(mesh(G.box(w, h, 3), toon(cols[Math.floor(Math.random() * 3)]), { p: [x, h / 2 - 1, rnd(-2, 2)], shadow: false }));
-    x += w + (Math.random() < .25 ? rnd(8, 20) : rnd(0, 1.5));
-  }
-  var skyline = bake(g, false); skyline.position.set(0, 0, -78); scene.add(skyline);
+var skyline = new THREE.Object3D();
+// Gemalter Park als Kulisse hinter dem Zaun: 3 Kacheln laufen mit, die gemalten Laternen leuchten nachts
+const BD_Z = -5.2, BD_AR = 4078 / 760, BD_BOTTOM = -0.3;
+const bdTex = texLoader.load('park-bg.webp'); bdTex.colorSpace = THREE.SRGBColorSpace; bdTex.anisotropy = 4;
+const bdMat = new THREE.MeshBasicMaterial({ map: bdTex, transparent: true, alphaTest: 0.02, depthWrite: false, fog: false, toneMapped: false });
+// Laternen im Bild (Pixel im 4078×760-Bild): x, y, Größe, mit Lichtfleck auf dem Weg?
+const BD_LAMPS = [];
+for (const [x, y, r, pool] of [[610, 360, 1, true], [1168, 479, .45, false], [1971, 396, 1, true]]) { BD_LAMPS.push([x, y, r, pool], [4078 - x, y, r, pool]); }
+const bdTiles = [];
+let bdH = 7, bdW = bdH * BD_AR;
+for (let i = 0; i < 3; i++) {
+  const g = new THREE.Group();
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), bdMat); plane.renderOrder = -1; g.add(plane);
+  const lamps = BD_LAMPS.map(([x, y, r, pool]) => {
+    const glow = new THREE.Sprite(glowMat); glow.renderOrder = 6; g.add(glow);
+    let pl = null; if (pool) { pl = new THREE.Mesh(poolGeo, poolMat); pl.renderOrder = 3; g.add(pl); }
+    return { x, y, r, glow, pl };
+  });
+  g.position.z = BD_Z; scene.add(g);
+  bdTiles.push({ g, plane, lamps, x: 0 });
 }
+function layoutBackdrop(H){
+  bdH = H; bdW = H * BD_AR;
+  bdTiles.forEach((t, i) => {
+    t.plane.scale.set(bdW, bdH, 1); t.plane.position.set(0, BD_BOTTOM + bdH / 2, 0);
+    for (const l of t.lamps) {
+      const lx = (l.x / 4078 - .5) * bdW, ly = BD_BOTTOM + (1 - l.y / 760) * bdH;
+      l.glow.position.set(lx, ly, .05); l.glow.scale.setScalar(bdH * .2 * l.r);
+      if (l.pl) { l.pl.position.set(lx, 0.075, -BD_Z + 0.1); l.pl.scale.set(6, 1, 4.6); }
+    }
+    t.x = -bdW + i * bdW + 3; t.g.position.x = t.x;
+  });
+}
+function moveBackdrop(d){
+  for (const t of bdTiles) { t.x -= d; if (t.x < -1.5 * bdW + 3) t.x += 3 * bdW; t.g.position.x = t.x; }
+}
+layoutBackdrop(7);
 // Hügel
 const hills = [];
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < 0; i++) {
   const h = mesh(G.sph(1, 20, 12), toon([0x7cc457, 0x6ab84a, 0x8fd065][i % 3]), { s: [rnd(16, 24), rnd(4, 7), 9], shadow: false });
   h.position.set(-40 + i * 26, -1, rnd(-48, -60)); scene.add(h); hills.push(h);
 }
 // Wolken
 const clouds = [];
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < 0; i++) {
   const g = new THREE.Group();
   for (let k = 0; k < 5; k++) g.add(mesh(G.sph(rnd(1.1, 1.8), 12, 8), toon(0xffffff, 0x445566), { p: [k * 1.3 - 2.6, rnd(-.3, .5), rnd(-.5, .5)], shadow: false }));
   g.position.set(-30 + i * 17, rnd(11, 16), rnd(-38, -50)); scene.add(g); clouds.push(g);
@@ -546,11 +575,11 @@ const moonTex = canvasTex(256, 256, (g, w) => {
 });
 const sunSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true }));
 const moonSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTex, fog: false, depthWrite: false, transparent: true }));
-camera.add(sunSpr, moonSpr);
+camera.add(sunSpr, moonSpr); sunSpr.renderOrder = moonSpr.renderOrder = -3;
 const starGeo = new THREE.BufferGeometry();
 { const a = new Float32Array(260 * 3); for (let i = 0; i < 260; i++) { a[i * 3] = rnd(-1, 1); a[i * 3 + 1] = rnd(0.05, 1); a[i * 3 + 2] = 0; } starGeo.setAttribute('position', new THREE.BufferAttribute(a, 3)); }
 const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
-const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; camera.add(stars);
+const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; stars.renderOrder = -4; camera.add(stars);
 const cloudMat = toon(0xffffff, 0x445566);
 const cyc = { blk: 0, dog: new THREE.Color(1, 1, 1) };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -580,6 +609,8 @@ function updateCycle(){
   skyMat.uniforms.bot.value.copy(SUNSET.bot).lerp(tgt.bot, lit);
   scene.fog.color.copy(skyMat.uniforms.bot.value);
   sun.position.set(-10 + 20 * u, 6 + 9 * h, 10);
+  if (night) bdMat.color.setRGB(1, .78, .7).lerp(tmpC.setRGB(.3, .36, .6), lit);
+  else bdMat.color.setRGB(1, .8, .7).lerp(tmpC.setRGB(1, 1, 1), lit);
   if (night) {
     sun.color.setHex(0xffb070).lerp(tmpC.setHex(0x8ea4ff), lit); sun.intensity = 1.3 - 0.6 * lit;
     hemi.color.setHex(0xe2f4ff).lerp(tmpC.setHex(0x6b7ad0), lit); hemi.intensity = 1.0 - 0.42 * lit;
@@ -936,7 +967,9 @@ function update(dt){
     move = 0;
   }
   // Deko bewegen
-  grassTex.offset.x += move / (240 / 36); pathTex.offset.x += move / (240 / 60);
+  grassTex.offset.x += move / (240 / 36);
+  pathPaint.offset.x += move * pathPaint.repeat.x / 240; frontPaint.offset.x += move * frontPaint.repeat.x / 240;
+  moveBackdrop(move);
   for (const r of [stonesF, stonesB, slabs, posts, rails1, rails2, tufts, flowers, clover]) updRow(r, move);
   // Blüten und Herzen müssen exakt zusammen laufen
   updRow(daisies, move); { const a = daisies.userData.items, b = hearts.userData.items; for (let i = 0; i < a.length; i++) { b[i].x = a[i].x; b[i].z = a[i].z + .016; } updRow(hearts, 0); }
@@ -1022,6 +1055,7 @@ function resize(){
   const d = Math.min(22, Math.max(7.5, view / (2 * tan * camera.aspect)));
   camBase.set(CAM_T.x - 0.9, 1.75 + d * 0.06, d);
   camera.updateProjectionMatrix();
+  { const dist = d - BD_Z, mid = camBase.y + (CAM_T.y - camBase.y) * dist / d; const need = mid + dist * tan * 1.08 + 1.2 - BD_BOTTOM; layoutBackdrop(Math.max(6.5, need)); }
 }
 /* ---------- Vollbild ---------- */
 const fsBtn = $('fsBtn');
