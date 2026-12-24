@@ -285,6 +285,70 @@ for (let i = 0; i < 7; i++) {
   for (let k = 0; k < 5; k++) g.add(mesh(G.sph(rnd(1.1, 1.8), 12, 8), toon(0xffffff, 0x445566), { p: [k * 1.3 - 2.6, rnd(-.3, .5), rnd(-.5, .5)], shadow: false }));
   g.position.set(-30 + i * 17, rnd(11, 16), rnd(-38, -50)); scene.add(g); clouds.push(g);
 }
+// Tag & Nacht: Sonne und Mond wandern über den Himmel (Wechsel alle 1000 Punkte)
+scene.add(camera); // Himmelskörper hängen an der Kamera, damit sie immer im Bild sind
+const NIGHT = { top: new THREE.Color(0x0a1036), bot: new THREE.Color(0x2c3478) };
+const SUNSET = { top: new THREE.Color(0x5a4bb0), bot: new THREE.Color(0xffa679) };
+const sunTex = canvasTex(256, 256, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  r.addColorStop(0, 'rgba(255,252,225,1)'); r.addColorStop(.2, 'rgba(255,238,150,1)'); r.addColorStop(.27, 'rgba(255,214,95,.6)'); r.addColorStop(1, 'rgba(255,190,60,0)');
+  g.fillStyle = r; g.fillRect(0, 0, w, w);
+});
+const moonTex = canvasTex(256, 256, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  r.addColorStop(.2, 'rgba(210,222,255,.55)'); r.addColorStop(1, 'rgba(160,180,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, w, w);
+  g.fillStyle = '#f6f2dc'; g.beginPath(); g.arc(w / 2, w / 2, w * .19, 0, 6.28); g.fill();
+  g.fillStyle = 'rgba(175,170,145,.55)';
+  for (const [x, y, rr] of [[.45, .45, .04], [.56, .54, .03], [.49, .6, .024], [.58, .42, .02], [.42, .56, .016]]) { g.beginPath(); g.arc(x * w, y * w, rr * w, 0, 6.28); g.fill(); }
+});
+const sunSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true }));
+const moonSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTex, fog: false, depthWrite: false, transparent: true }));
+camera.add(sunSpr, moonSpr);
+const starGeo = new THREE.BufferGeometry();
+{ const a = new Float32Array(260 * 3); for (let i = 0; i < 260; i++) { a[i * 3] = rnd(-1, 1); a[i * 3 + 1] = rnd(0.05, 1); a[i * 3 + 2] = 0; } starGeo.setAttribute('position', new THREE.BufferAttribute(a, 3)); }
+const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; camera.add(stars);
+const cloudMat = toon(0xffffff, 0x445566), lampMat = toon(0xfff3b0, 0x6b5a10);
+const cyc = { blk: 0, dog: new THREE.Color(1, 1, 1) };
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const tmpC = new THREE.Color();
+function updateCycle(){
+  const blk = Math.floor(S.score / 1000), night = blk % 2 === 1;
+  if (blk !== cyc.blk) { if (S.mode === 'play' && blk > cyc.blk) showPop(night ? 'Gute Nacht! 🌙' : 'Guten Morgen! ☀️'); cyc.blk = blk; }
+  const u = 0.06 + 0.88 * ((S.score % 1000) / 1000);   // Fortschritt im aktuellen 1000er-Block: links → rechts
+  const h = Math.sin(Math.PI * u);                      // Höhe am Himmel
+  const lit = sm(0.2, 0.62, h);                         // 0 = Dämmerung, 1 = voller Tag / volle Nacht
+  // Position von Sonne/Mond im Bild
+  const D = 150, halfH = D * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), halfW = halfH * camera.aspect;
+  const body = night ? moonSpr : sunSpr, other = night ? sunSpr : moonSpr;
+  body.visible = true; other.visible = false;
+  body.position.set((u * 2 - 1) * halfW * 0.88, halfH * (0.28 + 0.52 * h), -D);
+  body.scale.setScalar(halfH * (night ? 0.4 : 0.55));
+  body.material.opacity = sm(0.15, 0.35, h);
+  stars.position.set(0, 0, -D * 1.05); stars.scale.set(halfW * 1.05, halfH, 1);
+  starMat.opacity = night ? 0.25 + 0.75 * lit : 0;
+  // Himmel & Licht
+  const tgt = night ? NIGHT : SKY;
+  skyMat.uniforms.top.value.copy(SUNSET.top).lerp(tgt.top, lit);
+  skyMat.uniforms.bot.value.copy(SUNSET.bot).lerp(tgt.bot, lit);
+  scene.fog.color.copy(skyMat.uniforms.bot.value);
+  sun.position.set(-10 + 20 * u, 6 + 9 * h, 10);
+  if (night) {
+    sun.color.setHex(0xffb070).lerp(tmpC.setHex(0x8ea4ff), lit); sun.intensity = 1.3 - 0.6 * lit;
+    hemi.color.setHex(0xe2f4ff).lerp(tmpC.setHex(0x6b7ad0), lit); hemi.intensity = 1.0 - 0.42 * lit;
+    cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0x6f76ad), lit);
+    lampMat.emissive.setHex(0x6b5a10).lerp(tmpC.setHex(0xffcc66), lit);
+    cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(0.74, 0.8, 1.0), lit);
+  } else {
+    sun.color.setHex(0xffb070).lerp(tmpC.setHex(0xfff0d2), lit); sun.intensity = 1.4 + 1.1 * lit;
+    hemi.color.setHex(0xe2f4ff); hemi.intensity = 1.0 + 0.35 * lit;
+    cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0xffffff), lit);
+    lampMat.emissive.setHex(0x6b5a10);
+    cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(1, 1, 1), lit);
+  }
+}
+
 // Schmetterlinge
 const butterflies = [];
 for (let i = 0; i < 3; i++) {
@@ -403,7 +467,7 @@ function animateDog(dt, pose, speed){
   m.scale.x = m.scale.x + (sx - m.scale.x) * Math.min(1, dt * 18);
   deformDog();
   // abends leicht wärmer einfärben
-  dogMat.color.setRGB(1, 1 - 0.12 * S.dusk, 1 - 0.22 * S.dusk);
+  dogMat.color.copy(cyc.dog);
 }
 
 /* ============================================================
@@ -589,7 +653,7 @@ function update(dt){
     move = S.speed * dt; S.dist += move;
     const run = Math.floor(S.dist * 1.25);
     S.score = run + S.bonus;
-    S.speed = Math.min(20, 8 + run / 110);
+    S.speed = 8 + 9 * (1 - Math.exp(-run / 1800));   // wird langsam schneller, aber nie zu schnell
     const mile = Math.floor(S.score / 100);
     if (mile > S.lastMile) { S.lastMile = mile; S.flash = 1; sfx.point(); const h = $('hudScore'); h.classList.remove('blink'); void h.offsetWidth; h.classList.add('blink'); }
     // Physik
@@ -620,9 +684,6 @@ function update(dt){
     }
     // Staub beim Rennen
     dustT -= dt; if (P.ground && dustT <= 0) { dustT = 0.09; puff(-0.35, 0, 1); }
-    // Abendstimmung ab 1000 Punkten (wechselt alle 1000)
-    const tgt = Math.floor(S.score / 1000) % 2 ? 1 : 0;
-    S.dusk += (tgt - S.dusk) * Math.min(1, dt * 0.6);
   } else if (S.mode === 'start') {
     move = 0;
   }
@@ -659,13 +720,8 @@ function update(dt){
   else if (P.duck) pose = 'duck';
   dog.root.position.y = P.y;
   animateDog(dt, pose, S.speed);
-  // Stimmung
-  const k = S.dusk;
-  skyMat.uniforms.top.value.copy(SKY.top).lerp(DUSK.top, k);
-  skyMat.uniforms.bot.value.copy(SKY.bot).lerp(DUSK.bot, k);
-  scene.fog.color.copy(skyMat.uniforms.bot.value);
-  sun.color.setHex(0xfff0d2).lerp(new THREE.Color(0xffb070), k); sun.intensity = 2.5 - k * 0.7;
-  hemi.intensity = 1.35 - k * 0.35;
+  // Tag & Nacht
+  updateCycle();
   // Kamera (leicht nachziehen + Wackeln beim Aufprall)
   S.shake = Math.max(0, S.shake - dt * 2.5);
   const sx = (Math.random() - .5) * S.shake * 0.35, sy = (Math.random() - .5) * S.shake * 0.35;

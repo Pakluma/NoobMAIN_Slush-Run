@@ -84,7 +84,9 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 - Springen: Leertaste / ↑ / W / Tippen (gedrückt halten = höher springen)
 - Ducken: ↓ / S / auf dem Spielfeld nach unten wischen (in der Luft: schneller landen)
 - Goldene Knochen einsammeln: je +10 Punkte. Sie hängen oft im Bogen über Hindernissen oder unter Vögeln.
-- Ab 1000 Punkten wird es Abend im Park (wechselt alle 1000 Punkte).
+- Tag & Nacht: Alle 1000 Punkte wechseln Tag und Nacht. Sonne bzw. Mond wandern von links nach rechts über den Himmel –
+  daran sieht man, wie weit es bis zum nächsten Wechsel ist. Morgen- und Abendrot, nachts Sterne und leuchtende Laternen.
+- Das Tempo steigt langsam an und nähert sich einer Höchstgeschwindigkeit – schwerer, aber nie unfair.
 - Hindernisse: Hydranten, Büsche, Baumstämme, Mülleimer, Holzzäune und Vögel in drei Höhen
   (unten: springen, Mitte: ducken, oben: einfach weiterlaufen).
 
