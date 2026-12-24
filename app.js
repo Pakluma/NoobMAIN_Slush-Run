@@ -70,7 +70,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 let gfxLow = !!LS.get('slush_gfx_low', false);
 renderer.shadowMap.enabled = !gfxLow;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 stage.insertBefore(renderer.domElement, stage.firstChild);
 
 const scene = new THREE.Scene();
@@ -116,6 +116,43 @@ function mesh(geo, mat, o = {}){
   m.receiveShadow = !!o.recv;
   if (o.out) { const ol = new THREE.Mesh(geo, o.outMat || OUT); ol.scale.setScalar(o.out); m.add(ol); }
   return m;
+}
+// Viele Einzelteile eines Objekts zu EINEM Körper + EINER Umrandung zusammenfassen
+// (spart sehr viele Zeichenaufrufe → deutlich flüssiger, besonders auf großen Bildschirmen)
+const bakeMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
+const bakeOut = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+const _bm = new THREE.Matrix4(), _bc = new THREE.Color();
+function pushGeo(list, geo, matrix, color){
+  const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(matrix);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const n = g.attributes.position.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b; }
+  list.push({ p: g.attributes.position.array, n: g.attributes.normal.array, c: col });
+}
+function joinGeo(list){
+  let len = 0; for (const x of list) len += x.p.length;
+  const P = new Float32Array(len), N = new Float32Array(len), C = new Float32Array(len);
+  let o = 0; for (const x of list) { P.set(x.p, o); N.set(x.n, o); C.set(x.c, o); o += x.p.length; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.computeBoundingSphere(); return g;
+}
+function bake(src, shadow = true){
+  src.updateMatrixWorld(true);
+  const body = [], outl = [], keep = [];
+  for (const ch of src.children.slice()) {
+    if (!ch.isMesh || ch.isInstancedMesh || ch.userData.keep || !ch.material.isMeshToonMaterial) { keep.push(ch); continue; }
+    ch.traverse(m => {
+      if (!m.isMesh) return;
+      if (m === ch) pushGeo(body, m.geometry, m.matrixWorld, m.material.color);
+      else pushGeo(outl, m.geometry, m.matrixWorld, m.material.color);
+    });
+  }
+  const g = new THREE.Group();
+  if (body.length) { const b = new THREE.Mesh(joinGeo(body), bakeMat); b.castShadow = shadow; g.add(b); }
+  if (outl.length) g.add(new THREE.Mesh(joinGeo(outl), bakeOut));
+  for (const k of keep) g.add(k);
+  return g;
 }
 const G = {
   sph: (r, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h),
@@ -215,6 +252,13 @@ for (let i = 0; i < 300; i++) { tuftCol.setHex([0x4f9e2c, 0x67b83a, 0x7fcf4c, 0x
 const flowerGeo = new THREE.IcosahedronGeometry(0.075, 0);
 const flowers = instRow(flowerGeo, toon(0xffffff), 70, SPAN / 70, (i, x) => ({ x: x + rnd(0, .6), y: rnd(.12, .22), z: i % 4 ? rnd(1.7, 3.0) : rnd(-2.3, -2.9), sx: .8, sy: .6, sz: .8 }));
 for (let i = 0; i < 70; i++) { tuftCol.setHex([0xff7aa8, 0xffe14d, 0xffffff, 0xe94b4b, 0xc58cff][i % 5]); flowers.setColorAt(i, tuftCol); }
+// Gänseblümchen und Löwenzahn: Blüte + gelbe Mitte, gleiche Positionen
+const petalGeo = new THREE.CylinderGeometry(.11, .11, .02, 10), heartGeo = new THREE.SphereGeometry(.045, 6, 4);
+const daisyPos = [];
+const daisies = instRow(petalGeo, toon(0xffffff), 46, SPAN / 46, (i, x) => { const it = { x: x + rnd(0, .8), y: .2, z: rnd(1.75, 3.1), rx: .95, sx: 1, sy: 1, sz: 1 }; daisyPos.push(it); return it; });
+const hearts = instRow(heartGeo, toon(0xffc21a), 46, SPAN / 46, (i, x) => ({ x: daisyPos[i].x, y: .214, z: daisyPos[i].z + .016, rx: .95, sx: 1, sy: .6, sz: 1 }));
+for (let i = 0; i < 46; i++) { daisies.setColorAt(i, tuftCol.setHex(i % 3 === 0 ? 0xffd21f : 0xffffff)); hearts.setColorAt(i, tuftCol.setHex(i % 3 === 0 ? 0xe8a400 : 0xffc21a)); }
+const clover = instRow(new THREE.SphereGeometry(.16, 7, 5), toon(0x3f8f2c), 60, SPAN / 60, (i, x) => ({ x: x + rnd(0, .8), y: .03, z: rnd(1.9, 3.2), sx: rnd(.6, 1.1), sy: .35, sz: rnd(.6, 1.0) }));
 
 /* ============================================================
    Bäume, Büsche, Hügel, Wolken, Deko
@@ -231,7 +275,39 @@ const FRUITS = [
 ];
 const fruitGeo = new THREE.SphereGeometry(1, 10, 8);
 const leafTmp = new THREE.Color();
-function makeTree(big){
+function makeBirdhouse(){
+  const g = new THREE.Group(), w = toon(0xb5753f), roof = toon(0xb83a2a);
+  g.add(mesh(G.box(.3, .32, .28), w, { out: 1.08 }));
+  const r = new THREE.ConeGeometry(.28, .2, 4); r.rotateY(Math.PI / 4);
+  g.add(mesh(r, roof, { p: [0, .26, 0], s: [1.15, 1, 1.05], out: 1.08 }));
+  g.add(mesh(G.cyl(.055, .055, .02, 10), toon(0x2a1a10), { p: [0, .02, .145], r: [Math.PI / 2, 0, 0] }));
+  g.add(mesh(G.cyl(.012, .012, .1, 5), toon(0x6b4a2a), { p: [0, -.08, .18], r: [Math.PI / 2, 0, 0] }));
+  return g;
+}
+function makeBirch(big){
+  const g = new THREE.Group();
+  const h = big ? rnd(3.0, 3.6) : rnd(2.4, 2.9);
+  g.add(mesh(G.cyl(0.11, 0.17, h, 8), toon(0xf2efe6), { p: [0, h / 2, 0], out: 1.07 }));
+  for (let i = 0; i < 6; i++) g.add(mesh(G.box(rnd(.08, .16), .035, .04), toon(0x2b2a28), { p: [rnd(-.04, .04), rnd(.3, h - .2), .13], r: [0, rnd(-.6, .6), rnd(-.2, .2)], shadow: false }));
+  const leaf = [0xb7cf3a, 0xd9c23a, 0x9cc43a][Math.floor(Math.random() * 3)];
+  [[0, h + .3, 0, .75], [.4, h - .2, .15, .6], [-.4, h, -.1, .62], [.1, h + .8, 0, .55], [-.2, h - .6, .3, .5]].forEach(([x, y, z, r], i) =>
+    g.add(mesh(G.sph(r, 12, 9), toon(leafTmp.setHex(leaf).offsetHSL(0, 0, (i % 2) * .04).getHex()), { p: [x, y, z], s: [1, 1.25, 1], out: 1.05, outMat: OUT_G })));
+  return g;
+}
+function makeWillow(big){
+  const g = new THREE.Group();
+  const h = big ? rnd(1.8, 2.2) : 1.6;
+  g.add(mesh(G.cyl(0.2, 0.32, h, 9), toon(0x6e4a2a), { p: [0, h / 2, 0], out: 1.06 }));
+  const c = toon(0x8cbf45), c2 = toon(0x7aae3a);
+  g.add(mesh(G.sph(1.3, 14, 10), c, { p: [0, h + .7, 0], s: [1.15, .8, 1.15], out: 1.04, outMat: OUT_G }));
+  const drop = new THREE.ConeGeometry(.28, 1.9, 6); drop.rotateX(Math.PI); drop.translate(0, -.95, 0);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; g.add(mesh(drop, i % 2 ? c : c2, { p: [Math.cos(a) * 1.25, h + .75, Math.sin(a) * 1.25], s: [1, rnd(.8, 1.15), 1], out: 1.06, outMat: OUT_G })); }
+  return g;
+}
+const AUTUMN = [0xe8a23a, 0xd9782a, 0xf0c24a];
+function makeTree(big, kind = 'oak'){
+  if (kind === 'birch') return bake(makeBirch(big), big);
+  if (kind === 'willow') return bake(makeWillow(big), big);
   const g = new THREE.Group();
   const h = big ? rnd(2.2, 2.8) : rnd(1.6, 2.1);
   const bark = toon(0x80552f);
@@ -240,15 +316,17 @@ function makeTree(big){
   g.add(mesh(G.cyl(0.26, 0.42, .28, 9), bark, { p: [0, .14, 0], out: 1.05 }));
   g.add(mesh(G.cyl(0.06, 0.11, 1.0, 7), bark, { p: [.32, h + .05, .05], r: [0, 0, -0.85], out: 1.08 }));
   g.add(mesh(G.cyl(0.05, 0.1, .9, 7), bark, { p: [-.3, h + .15, -.05], r: [0, 0, 0.8], out: 1.08 }));
-  const c = LEAF[Math.floor(Math.random() * LEAF.length)];
+  const c = kind === 'autumn' ? AUTUMN[Math.floor(Math.random() * AUTUMN.length)] : LEAF[Math.floor(Math.random() * LEAF.length)];
   const blobs = [[0, h + .75, 0, 1.25], [.85, h + .35, .25, .95], [-.85, h + .45, -.15, 1.0], [.25, h + 1.45, -.2, .95], [-.45, h + 1.15, .45, .85], [.6, h + 1.1, -.45, .8]];
   blobs.forEach(([x, y, z, r], i) => {
     // jede Laubkugel leicht anders getönt → lebendigere Krone
     const shade = leafTmp.setHex(c).offsetHSL(rnd(-.015, .015), 0, (i % 3 - 1) * .035).getHex();
     g.add(mesh(G.sph(r, 14, 10), toon(shade), { p: [x, y, z], out: 1.045, outMat: OUT_G }));
   });
-  // ca. zwei Drittel der Bäume tragen Obst
-  if (Math.random() < 0.68) {
+  // Vogelhäuschen an manchen nahen Bäumen
+  if (big && Math.random() < 0.35) { const b = makeBirdhouse(); b.position.set(0, h * .78, .3); b.updateMatrix(); for (const m of b.children.slice()) { m.applyMatrix4(b.matrix); g.add(m); } g.remove(b); }
+  // ca. zwei Drittel der Laubbäume tragen Obst
+  if (kind === 'oak' && Math.random() < 0.68) {
     const f = FRUITS[Math.floor(Math.random() * FRUITS.length)];
     const n = big ? f.n : Math.round(f.n * .7);
     const im = new THREE.InstancedMesh(fruitGeo, toon(f.c), n);
@@ -263,7 +341,7 @@ function makeTree(big){
     im.castShadow = false;
     g.add(im);
   }
-  return g;
+  return bake(g, big);
 }
 const trees = [];
 function placeTree(t, x){
@@ -273,7 +351,8 @@ function placeTree(t, x){
 }
 for (let i = 0; i < 20; i++) {
   const far = i >= 10;
-  const t = { g: makeTree(!far), far, x: 0 };
+  const kinds = ['oak', 'oak', 'oak', 'birch', 'oak', 'autumn', 'oak', 'willow', 'birch', 'oak'];
+  const t = { g: makeTree(!far, kinds[i % 10]), far, x: 0 };
   t.g.traverse(o => { if (o.isMesh && far) o.castShadow = false; });
   placeTree(t, XMIN + (i % 10) * (SPAN / 10) + rnd(0, 4) + (far ? 3 : 0));
   scene.add(t.g); trees.push(t);
@@ -283,8 +362,8 @@ function makeBush(){
   const c = toon([0x4a9a2e, 0x3f8c28, 0x5aad38][Math.floor(Math.random() * 3)]);
   [[0, .38, 0, .5], [.45, .3, .1, .4], [-.45, .32, -.05, .42], [.1, .62, -.1, .38]].forEach(([x, y, z, r]) => g.add(mesh(G.sph(r, 12, 9), c, { p: [x, y, z], out: 1.06, outMat: OUT_G })));
   const fc = [0xff7aa8, 0xffffff, 0xffe14d, 0xe94b4b][Math.floor(Math.random() * 4)];
-  for (let i = 0; i < 7; i++) { const a = rnd(0, 6.28), b = rnd(.2, 1.2); g.add(mesh(flowerGeo, toon(fc), { p: [Math.cos(a) * .55, .35 + Math.sin(b) * .35, Math.sin(a) * .35 + .2], shadow: false })); }
-  return g;
+  for (let i = 0; i < 9; i++) { const a = rnd(0, 6.28), b = rnd(.2, 1.2); g.add(mesh(flowerGeo, toon(fc), { p: [Math.cos(a) * .55, .35 + Math.sin(b) * .35, Math.sin(a) * .35 + .2], s: 1.25, shadow: false })); }
+  return bake(g);
 }
 const bushes = [];
 for (let i = 0; i < 10; i++) {
@@ -296,8 +375,11 @@ function makeBench(){
   const g = new THREE.Group(), w = toon(0x8a5a32), m = toon(0x3b3b44);
   for (let i = 0; i < 3; i++) g.add(mesh(G.box(1.6, .06, .14), w, { p: [0, .48, -.2 + i * .17], out: 1.05 }));
   for (let i = 0; i < 2; i++) g.add(mesh(G.box(1.6, .06, .12), w, { p: [0, .72 + i * .17, -.36], r: [-.15, 0, 0], out: 1.05 }));
-  for (const x of [-.65, .65]) { g.add(mesh(G.box(.07, .5, .5), m, { p: [x, .25, -.05] })); g.add(mesh(G.box(.07, .5, .07), m, { p: [x, .7, -.38] })); }
-  return g;
+  for (const x of [-.65, .65]) {
+    g.add(mesh(G.box(.07, .5, .5), m, { p: [x, .25, -.05] })); g.add(mesh(G.box(.07, .5, .07), m, { p: [x, .7, -.38] }));
+    g.add(mesh(new THREE.TorusGeometry(.12, .025, 6, 14), m, { p: [x, .62, .12], r: [0, Math.PI / 2, 0] }));
+  }
+  return bake(g);
 }
 const lampMat = new THREE.MeshToonMaterial({ color: 0xfff3b0, gradientMap: grad, emissive: 0x6b5a10 });
 // Licht der Laternen (nur nachts sichtbar): Leuchten um die Lampe, Lichtkegel und Lichtfleck auf dem Weg
@@ -321,23 +403,117 @@ const glowMat = new THREE.SpriteMaterial({ map: lampGlowTex, transparent: true, 
 const poolMat = lightMat({ map: poolTex, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const beamMat = lightMat({ map: beamTex, side: THREE.DoubleSide });
 const poolGeo = new THREE.PlaneGeometry(1, 1); poolGeo.rotateX(-Math.PI / 2);
-const beamGeo = new THREE.ConeGeometry(1.25, 2.35, 20, 1, true);
+const beamGeo = new THREE.ConeGeometry(1.35, 2.7, 20, 1, true);
 function makeLamp(){
-  const g = new THREE.Group(), m = toon(0x2f3340);
-  g.add(mesh(G.cyl(.06, .09, 2.6, 8), m, { p: [0, 1.3, 0], out: 1.08 }));
-  g.add(mesh(G.cyl(.18, .12, .3, 8), m, { p: [0, 2.68, 0] }));
-  g.add(mesh(G.sph(.13, 10, 8), lampMat, { p: [0, 2.55, 0], shadow: false }));
-  const glow = new THREE.Sprite(glowMat); glow.position.set(0, 2.55, 0); glow.scale.setScalar(1.7); glow.renderOrder = 5; g.add(glow);
-  const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 1.3, 0); beam.renderOrder = 4; g.add(beam);
+  const g = new THREE.Group(), m = toon(0x24483a), m2 = toon(0x1c3a2e);
+  g.add(mesh(G.cyl(.2, .26, .32, 10), m2, { p: [0, .16, 0], out: 1.06 }));
+  g.add(mesh(G.cyl(.065, .1, 2.3, 10), m, { p: [0, 1.45, 0], out: 1.08 }));
+  g.add(mesh(G.cyl(.13, .09, .12, 10), m2, { p: [0, .55, 0] }));
+  g.add(mesh(G.cyl(.09, .14, .1, 10), m2, { p: [0, 2.6, 0] }));
+  for (const [x, z] of [[-.13, -.13], [.13, -.13], [-.13, .13], [.13, .13]]) g.add(mesh(G.box(.03, .38, .03), m2, { p: [x, 2.84, z] }));
+  const cap = new THREE.ConeGeometry(.27, .26, 4); cap.rotateY(Math.PI / 4);
+  g.add(mesh(cap, m, { p: [0, 3.16, 0], out: 1.06 }));
+  g.add(mesh(G.sph(.05, 8, 6), m2, { p: [0, 3.32, 0] }));
+  const glass = mesh(G.box(.24, .34, .24), lampMat, { p: [0, 2.84, 0], shadow: false }); glass.userData.keep = true; g.add(glass);
+  const glow = new THREE.Sprite(glowMat); glow.position.set(0, 2.84, 0); glow.scale.setScalar(1.7); glow.renderOrder = 5; g.add(glow);
+  const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 1.55, 0); beam.renderOrder = 4; g.add(beam);
   // Lichtfleck: reicht vom Fuß der Laterne über den Zaun bis auf den Weg
-  const pool = new THREE.Mesh(poolGeo, poolMat); pool.position.set(0, 0.075, 1.6); pool.scale.set(5.2, 1, 5.0); pool.renderOrder = 3; g.add(pool);
+  const pool = new THREE.Mesh(poolGeo, poolMat); pool.position.set(0, 0.075, 1.7); pool.scale.set(5.6, 1, 5.2); pool.renderOrder = 3; g.add(pool);
   g.traverse(o => { if (o === glow || o === beam || o === pool) o.castShadow = false; });
-  return g;
+  return bake(g);
 }
 const decos = [];
 // 5 Laternen gleichmäßig verteilt, dazwischen 2 Bänke
 for (let i = 0; i < 5; i++) { const g = makeLamp(), d = { g, x: XMIN + 3 + i * (SPAN / 5) }; g.position.set(d.x, 0, -2.45); scene.add(g); decos.push(d); }
 for (let i = 0; i < 2; i++) { const g = makeBench(), d = { g, x: XMIN + 9.4 + i * (SPAN / 2) }; g.position.set(d.x, 0, -3.1); scene.add(g); decos.push(d); }
+// Kulissen aus dem Park-Bild
+const WATER = toon(0x4fb6e6), STONE = toon(0xa7a29a), STONE_D = toon(0x8c877f);
+function makePond(){
+  const g = new THREE.Group();
+  g.add(mesh(G.cyl(3.4, 3.4, .06, 28), WATER, { p: [0, .03, 0], s: [1, 1, .55], shadow: false }));
+  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; g.add(mesh(stoneGeo, i % 2 ? STONE : STONE_D, { p: [Math.cos(a) * 3.45, .06, Math.sin(a) * 3.45 * .55], s: [rnd(1, 1.5), .5, 1], shadow: false })); }
+  g.add(mesh(G.cyl(.55, .7, .3, 14), STONE, { p: [0, .15, 0], out: 1.05 }));
+  g.add(mesh(G.cyl(.08, .12, .7, 8), STONE, { p: [0, .5, 0] }));
+  g.add(mesh(G.cyl(.4, .25, .12, 14), STONE, { p: [0, .86, 0], out: 1.05 }));
+  const spray = new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: .55, depthWrite: false });
+  const jet = new THREE.Mesh(new THREE.ConeGeometry(.12, 1.1, 8, 1, true), spray); jet.position.set(0, 1.45, 0); jet.rotation.x = Math.PI; g.add(jet);
+  const fall = new THREE.Mesh(new THREE.CylinderGeometry(.45, .75, .8, 14, 1, true), spray); fall.position.set(0, .55, 0); g.add(fall);
+  return bake(g, false);
+}
+function makeBridge(){
+  const g = new THREE.Group();
+  // Bach quer durch die Wiese
+  g.add(mesh(G.box(2.2, .05, 12), WATER, { p: [0, .025, 0], shadow: false }));
+  for (const x of [-1.15, 1.15]) for (let i = 0; i < 14; i++) g.add(mesh(stoneGeo, i % 2 ? STONE : STONE_D, { p: [x, .05, -6 + i * .9 + rnd(-.2, .2)], s: [1.2, .5, rnd(1, 1.5)], shadow: false }));
+  // Steinbogen
+  const arc = new THREE.TorusGeometry(1.5, .32, 6, 18, Math.PI); arc.scale(1, .55, 1);
+  g.add(mesh(arc, STONE, { s: [1, 1, 3.6], out: 1.03 }));
+  for (const z of [-.6, .6]) g.add(mesh(G.box(3.4, .22, .12), STONE_D, { p: [0, .98, z], out: 1.05 }));
+  return bake(g, false);
+}
+function makeGazebo(){
+  const g = new THREE.Group(), w = toon(0xf1e6d0), roof = toon(0xb0613a);
+  g.add(mesh(G.cyl(1.5, 1.6, .25, 8), toon(0xc9bba3), { p: [0, .12, 0], out: 1.04 }));
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + .39; g.add(mesh(G.cyl(.07, .07, 1.7, 6), w, { p: [Math.cos(a) * 1.3, 1.1, Math.sin(a) * 1.3], out: 1.1 })); }
+  g.add(mesh(G.cyl(1.55, 1.55, .14, 8), w, { p: [0, 1.98, 0], out: 1.04 }));
+  g.add(mesh(new THREE.ConeGeometry(1.85, 1.0, 8), roof, { p: [0, 2.55, 0], out: 1.04 }));
+  g.add(mesh(G.sph(.12, 8, 6), w, { p: [0, 3.1, 0] }));
+  return bake(g, false);
+}
+function makeLogs(){
+  const g = new THREE.Group(), bark = toon(0x8a5a32), cut = toon(0xd9b27a);
+  for (const [x, z, ry, l] of [[0, 0, .2, 1.4], [1.1, .5, -.4, 1.0]]) {
+    g.add(mesh(G.cyl(.24, .24, l, 12), bark, { p: [x, .24, z], r: [Math.PI / 2, ry, 0], out: 1.05 }));
+  }
+  return bake(g);
+}
+function makeHoops(){
+  const g = new THREE.Group(), post = toon(0x3a5fb0);
+  [0xe23b3b, 0xf2c230, 0x3a8ce6, 0x48b04a].forEach((c, i) => {
+    g.add(mesh(new THREE.TorusGeometry(.42, .05, 8, 22), toon(c), { p: [i * 1.05, .78, 0], out: 1.08 }));
+    for (const x of [-.47, .47]) g.add(mesh(G.cyl(.035, .035, .8, 6), post, { p: [i * 1.05 + x, .4, 0] }));
+  });
+  return bake(g);
+}
+function makeSign(){
+  const g = new THREE.Group(), w = toon(0x9b6a3d);
+  g.add(mesh(G.box(.12, 1.4, .12), w, { p: [0, .7, 0], out: 1.08 }));
+  g.add(mesh(G.box(1.0, .4, .06), toon(0xb07c48), { p: [.25, 1.15, .07], r: [0, 0, .04], out: 1.06 }));
+  g.add(mesh(G.box(.7, .05, .02), toon(0x6e4a2a), { p: [.25, 1.18, .11] }));
+  g.add(mesh(G.box(.5, .05, .02), toon(0x6e4a2a), { p: [.2, 1.08, .11] }));
+  return bake(g);
+}
+function makeRoses(){
+  const g = new THREE.Group();
+  [[0, .42, 0, .55], [.5, .34, .1, .45], [-.48, .36, -.05, .46]].forEach(([x, y, z, r]) => g.add(mesh(G.sph(r, 12, 9), toon(0x3f7d2a), { p: [x, y, z], out: 1.06, outMat: OUT_G })));
+  const fc = [0xd8233a, 0xc77dd8, 0xff8fb6][Math.floor(Math.random() * 3)];
+  for (let i = 0; i < 14; i++) { const a = rnd(0, 6.28), b = rnd(.1, 1.3); g.add(mesh(G.sph(.08, 7, 5), toon(fc), { p: [Math.cos(a) * .6, .3 + Math.sin(b) * .4, Math.sin(a) * .35 + .22], shadow: false })); }
+  return bake(g);
+}
+// Kulissen laufen mit dem Weg mit; jede hat ihren festen Abstand zum Weg
+const props = [];
+function addProp(g, x, z, ry = 0){ g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); props.push({ g, x }); }
+addProp(makeBridge(), XMIN + 6, -15, 0);
+addProp(makePond(), XMIN + 27, -17);
+addProp(makeGazebo(), XMIN + 47, -19, .3);
+addProp(makeLogs(), XMIN + 15, -4.3, .1);
+addProp(makeHoops(), XMIN + 36, -4.6, -.08);
+addProp(makeSign(), XMIN + 22.5, -2.6, -.15);
+addProp(makeSign(), XMIN + 56, -2.6, .1);
+addProp(makeRoses(), XMIN + 12, -3.4);
+addProp(makeRoses(), XMIN + 30, -3.3);
+addProp(makeRoses(), XMIN + 52, -3.5);
+// Stadt-Silhouette ganz hinten
+{
+  const g = new THREE.Group(), cols = [0x8aa6c8, 0x9bb4d2, 0x7f9cc0];
+  let x = -70;
+  while (x < 110) {
+    const w = rnd(3, 7), h = rnd(5, 17);
+    g.add(mesh(G.box(w, h, 3), toon(cols[Math.floor(Math.random() * 3)]), { p: [x, h / 2 - 1, rnd(-2, 2)], shadow: false }));
+    x += w + (Math.random() < .25 ? rnd(8, 20) : rnd(0, 1.5));
+  }
+  var skyline = bake(g, false); skyline.position.set(0, 0, -78); scene.add(skyline);
+}
 // Hügel
 const hills = [];
 for (let i = 0; i < 7; i++) {
@@ -380,6 +556,7 @@ const cyc = { blk: 0, dog: new THREE.Color(1, 1, 1) };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const tmpC = new THREE.Color();
 function setLampLight(k){
+  lampMat.emissive.setHex(0x6b5a10).lerp(tmpC.setHex(0xffd27a), k);
   glowMat.opacity = k; poolMat.opacity = 0.85 * k; beamMat.opacity = 0.14 * k;
 }
 function updateCycle(){
@@ -407,15 +584,15 @@ function updateCycle(){
     sun.color.setHex(0xffb070).lerp(tmpC.setHex(0x8ea4ff), lit); sun.intensity = 1.3 - 0.6 * lit;
     hemi.color.setHex(0xe2f4ff).lerp(tmpC.setHex(0x6b7ad0), lit); hemi.intensity = 1.0 - 0.42 * lit;
     cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0x6f76ad), lit);
-    lampMat.emissive.setHex(0x6b5a10).lerp(tmpC.setHex(0xffd27a), sm(0, 0.5, lit) );
-    setLampLight(0.25 + 0.75 * lit);
+    setLampLight(1);
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(0.74, 0.8, 1.0), lit);
   } else {
     sun.color.setHex(0xffb070).lerp(tmpC.setHex(0xfff0d2), lit); sun.intensity = 1.4 + 1.1 * lit;
     hemi.color.setHex(0xe2f4ff); hemi.intensity = 1.0 + 0.35 * lit;
     cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0xffffff), lit);
-    lampMat.emissive.setHex(0x6b5a10);
-    setLampLight(0);
+    // Laternen gehen schon in der Abenddämmerung an (Ende des Tages) und morgens erst langsam aus
+    const dusk = sm(0.66, 0.86, u), dawn = blk > 0 ? 1 - sm(0.12, 0.34, u) : 0;
+    setLampLight(Math.max(dusk, dawn));
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(1, 1, 1), lit);
   }
 }
@@ -639,7 +816,7 @@ function puff(x, y, n = 1, power = 1){
    ============================================================ */
 const S = { mode: 'start', dist: 0, score: 0, bonus: 0, bones: 0, speed: 8, gap: 8, lastMile: 0, overAt: 0, dusk: 0, shake: 0, flash: 0 };
 const P = { y: 0, vy: 0, ground: true, held: false, duck: false, dead: false };
-window.__S = S; window.__P = P; window.__cam = camera; window.__dbg = { obstacles, bones, spawnBone, getObstacle, dog };
+window.__S = S; window.__R = renderer; window.__P = P; window.__cam = camera; window.__dbg = { obstacles, bones, spawnBone, getObstacle, dog };
 
 function reset(){
   Object.assign(S, { dist: 0, score: 0, bonus: 0, bones: 0, speed: 8, gap: 9, lastMile: 0, dusk: 0, shake: 0, flash: 0 });
@@ -760,10 +937,14 @@ function update(dt){
   }
   // Deko bewegen
   grassTex.offset.x += move / (240 / 36); pathTex.offset.x += move / (240 / 60);
-  for (const r of [stonesF, stonesB, slabs, posts, rails1, rails2, tufts, flowers]) updRow(r, move);
+  for (const r of [stonesF, stonesB, slabs, posts, rails1, rails2, tufts, flowers, clover]) updRow(r, move);
+  // Blüten und Herzen müssen exakt zusammen laufen
+  updRow(daisies, move); { const a = daisies.userData.items, b = hearts.userData.items; for (let i = 0; i < a.length; i++) { b[i].x = a[i].x; b[i].z = a[i].z + .016; } updRow(hearts, 0); }
   for (const t of trees) { t.x -= move; if (t.x < XMIN - 4) placeTree(t, t.x + SPAN + 8); t.g.position.x = t.x; }
   for (const b of bushes) { b.x -= move; if (b.x < XMIN) b.x += SPAN + rnd(0, 2); b.g.position.x = b.x; }
   for (const d of decos) { d.x -= move; if (d.x < XMIN) d.x += SPAN; d.g.position.x = d.x; }
+  for (const d of props) { d.x -= move; if (d.x < XMIN - 6) d.x += SPAN + 6; d.g.position.x = d.x; }
+  skyline.position.x -= move * 0.04; if (skyline.position.x < -60) skyline.position.x += 60;
   for (const h of hills) { h.position.x -= move * 0.12; if (h.position.x < -60) h.position.x += 182; }
   for (const c of clouds) { c.position.x -= move * 0.05 + dt * 0.25; if (c.position.x < -45) c.position.x += 119; }
   const now = performance.now() / 1000;
@@ -805,6 +986,20 @@ function update(dt){
    Größe & Kamera
    ============================================================ */
 const camBase = new THREE.Vector3();
+let basePR = 1, dyn = 1, viewW = 1, viewH = 1;
+// misst die Bildrate und senkt bei Ruckeln die interne Auflösung (hebt sie wieder, wenn Luft ist)
+const perf = { ema: 16.7, best: 16.7, t: 0, good: 0 };
+function perfStep(dtMs){
+  if (dtMs <= 0 || dtMs > 100 || document.hidden) return;
+  perf.ema += (dtMs - perf.ema) * 0.08;
+  perf.best = Math.min(perf.best + 0.002, Math.max(6, dtMs));
+  perf.t += dtMs; if (perf.t < 700) return; perf.t = 0;
+  let nd = dyn;
+  if (perf.ema > perf.best * 1.3 && dyn > 0.5) { nd = Math.max(0.5, dyn - 0.1); perf.good = 0; }
+  else if (perf.ema < perf.best * 1.08) { if (++perf.good >= 4 && dyn < 1) { nd = Math.min(1, dyn + 0.05); perf.good = 0; } }
+  else perf.good = 0;
+  if (nd !== dyn) { dyn = nd; renderer.setPixelRatio(basePR * dyn); renderer.setSize(viewW, viewH, false); }
+}
 function resize(){
   const fs = isFs();
   let w, h;
@@ -814,9 +1009,11 @@ function resize(){
     h = Math.round(Math.max(230, Math.min(w < 600 ? w * 0.66 : w * 0.5, window.innerHeight * 0.66, 600)));
     stage.style.height = h + 'px';
   }
-  // volle Auflösung, bei sehr großen Bildschirmen begrenzt, damit es flüssig bleibt
-  const maxPx = fs ? 4.2e6 : 2.4e6;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfxLow ? 1 : 2, Math.sqrt(maxPx / (w * h))));
+  // Auflösung: bei großen Bildschirmen begrenzt, zusätzlich passt "dyn" sie automatisch an die Leistung an
+  const maxPx = gfxLow ? 1.2e6 : fs ? 2.6e6 : 1.9e6;
+  basePR = Math.min(window.devicePixelRatio || 1, gfxLow ? 1 : 2, Math.sqrt(maxPx / (w * h)));
+  viewW = w; viewH = h;
+  renderer.setPixelRatio(basePR * dyn);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // so weit zurück, dass man ca. 15 Einheiten des Wegs sieht
@@ -869,6 +1066,7 @@ let last = performance.now(), hudCache = '';
 function pad5(n){ return String(n).padStart(5, '0'); }
 const fmtN = n => Number(n || 0).toLocaleString('de-DE');
 function frame(now){
+  perfStep(now - last);
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.05) dt = 0.05; if (dt < 0) dt = 0;
   update(dt);
