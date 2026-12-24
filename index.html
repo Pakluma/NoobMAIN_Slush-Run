@@ -54,7 +54,7 @@
     .panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.04)}
     /* Infoleiste */
     .stats{display:flex;gap:8px;margin-bottom:10px}
-    .stat{flex:1;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:linear-gradient(180deg,#1a2752,#141f42);border:1px solid var(--line2)}
+    .stat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:linear-gradient(180deg,#1a2752,#141f42);border:1px solid var(--line2)}
     .stat small{display:block;font-size:11px;font-weight:600;color:var(--mut);letter-spacing:.06em;text-transform:uppercase}
     .stat b{display:block;font-size:clamp(17px,2.6vw,22px);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
     .stat .ico{width:26px;height:26px;flex:none}
@@ -62,14 +62,15 @@
     .sq{flex:none;width:48px;border-radius:14px;background:linear-gradient(180deg,#1a2752,#141f42);border:1px solid var(--line2);color:var(--txt);cursor:pointer;display:grid;place-items:center}
     .sq svg{width:22px;height:22px}
     .sq:hover{border-color:var(--twitch2)}
-    @media (max-width:420px){.stat{padding:7px 9px;gap:6px}.stat .ico{width:20px;height:20px}.sq{width:42px}}
+    @media (max-width:420px){.stat{padding:7px 9px;gap:6px;min-width:0}.stat small{font-size:10px;letter-spacing:.02em}.stat .ico{width:20px;height:20px}.sq{width:42px}}
+    @media (max-width:380px){.stat.bones .ico{display:none}}
   </style>
   <div class="layout">
     <section id="secPlay">
       <div class="stats">
-        <div class="stat"><div><small>Score</small><b id="stScore">0</b></div></div>
-        <div class="stat bones"><svg class="ico" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><div><small>Bones</small><b id="stBones">0</b></div></div>
-        <div class="stat"><div><small>Rank</small><b id="stRank">–</b></div></div>
+        <div class="stat"><div><small>Punkte</small><b id="stScore">0</b></div></div>
+        <div class="stat bones"><svg class="ico" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><div><small>Knochen</small><b id="stBones">0</b></div></div>
+        <div class="stat"><div><small>Rang</small><b id="stRank">–</b></div></div>
         <button class="sq" id="setBtn" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
         <button class="sq" id="muteBtn" type="button" aria-label="Ton an/aus"></button>
       </div>
@@ -137,14 +138,14 @@
       </style>
       <div id="stage" class="atstart">
         <div id="hud" class="hide">
-          <div class="grp"><div class="chip"><small>SCORE</small><b id="hudScore">0</b></div><div class="chip g"><small>BONES</small><b id="hudBones">0</b></div></div>
+          <div class="grp"><div class="chip"><small>PUNKTE</small><b id="hudScore">0</b></div><div class="chip g"><small>KNOCHEN</small><b id="hudBones">0</b></div></div>
           <div class="grp"><div class="chip"><small>REKORD</small><b id="hudHi">0</b></div></div>
         </div>
         <img id="gameLogo" src="game-logo.png" alt="">
         <div id="pop">+10</div>
         <div id="rotateHint">↻ Handy quer halten für mehr Sicht</div>
-        <button class="tbtn" id="btnDuck" type="button" aria-label="Ducken"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 15c2-3 5-4 8-4h3l2-2 2 1-1 2h1a2 2 0 0 1 0 4H7l-1 2H4z"/></svg>DUCK</button>
-        <button class="tbtn" id="btnJump" type="button" aria-label="Springen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l7 8h-4v7H9v-7H5z"/></svg>JUMP</button>
+        <button class="tbtn" id="btnDuck" type="button" aria-label="Ducken"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 15c2-3 5-4 8-4h3l2-2 2 1-1 2h1a2 2 0 0 1 0 4H7l-1 2H4z"/></svg>DUCKEN</button>
+        <button class="tbtn" id="btnJump" type="button" aria-label="Springen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l7 8h-4v7H9v-7H5z"/></svg>SPRINGEN</button>
         <button id="fsBtn" type="button" title="Vollbild (F)" aria-label="Vollbild"></button>
         <div id="overlay">
           <img id="ovArt" src="title.jpg" alt="NoobMAIN by Pakluma – Slush Runner">

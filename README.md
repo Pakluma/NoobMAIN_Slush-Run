@@ -103,7 +103,7 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 ## Knochen-Top-10
 
 - Über die Umschaltung „Punkte | Knochen“ in der Bestenliste gibt es eine eigene Top 10 für Knochen.
-- Dort zählen alle Knochen aus allen Runden eines Monats zusammen (Reset ebenfalls am 1.).
+- Dort zählen alle Knochen aus allen Runden eines Monats zusammen (Neustart ebenfalls am 1.).
 - Der Server prüft, ob die Knochen zur Punktzahl und zur Spielzeit passen.
 
 ## Sicherheit – wer darf was?

@@ -911,7 +911,7 @@ function renderMonthHeads(){
   const M = months();
   $('curName').textContent = monthName(M.y, M.m);
   $('prevName').textContent = monthName(M.py, M.pm);
-  $('resetIn').textContent = M.daysLeft === 0 ? 'Reset heute Nacht' : M.daysLeft === 1 ? 'Reset in 1 Tag' : 'Reset in ' + M.daysLeft + ' Tagen';
+  $('resetIn').textContent = M.daysLeft === 0 ? 'Neustart heute Nacht' : M.daysLeft === 1 ? 'Neustart in 1 Tag' : 'Neustart in ' + M.daysLeft + ' Tagen';
   return M;
 }
 const slider = $('slider');
