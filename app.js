@@ -26,6 +26,15 @@ const LS = {
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
 let best = +LS.get('slush_best', 0) || 0;
+// Monatswerte auf diesem Gerät (zählen auch ohne Anmeldung); mit Anmeldung gilt der höhere Wert vom Server
+let monthKeyCache = '';
+function localMonth(){
+  if (!monthKeyCache) monthKeyCache = months().cur;
+  const m = LS.get('slush_month', null);
+  return m && m.m === monthKeyCache ? m : { m: monthKeyCache, best: 0, bones: 0 };
+}
+const monthBest = () => Math.max(localMonth().best, myServerBest || 0);
+const monthBones = () => Math.max(localMonth().bones, myBones || 0);
 let muted = !!LS.get('slush_muted', false);
 let actx = null;
 function beep(freq, dur, type = 'square', vol = 0.05, slide = 0){
@@ -1104,11 +1113,12 @@ function frame(now){
   let dt = (now - last) / 1000; last = now;
   if (dt > 0.05) dt = 0.05; if (dt < 0) dt = 0;
   update(dt);
-  const hs = S.bones + '|' + Math.max(best, S.score) + '|' + S.score;
+  const live = S.mode === 'play' ? S.bones : 0;
+  const hs = S.bones + '|' + Math.max(monthBest(), S.score) + '|' + S.score + '|' + (monthBones() + live);
   if (hs !== hudCache) {
     hudCache = hs; const sc = fmtN(S.score);
     $('stScore').textContent = sc; $('stBones').textContent = S.bones;
-    $('hudScore').textContent = sc; $('hudBones').textContent = S.bones; $('hudHi').textContent = fmtN(Math.max(best, S.score));
+    $('hudScore').textContent = sc; $('hudBones').textContent = S.bones; $('hudHi').textContent = fmtN(Math.max(monthBest(), S.score)); $('hudMonthBones').textContent = fmtN(monthBones() + live);
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -1147,6 +1157,8 @@ function gameOver(){
   if (navigator.vibrate) { try { navigator.vibrate(80); } catch (_) {} }
   const newRec = S.score > best;
   if (newRec) { best = S.score; LS.set('slush_best', best); }
+  monthKeyCache = months().cur;
+  { const lm = localMonth(); lm.best = Math.max(lm.best, S.score); lm.bones += S.bones; LS.set('slush_month', lm); }
   const loc = LS.get('slush_local', []); loc.push({ s: S.score, d: Date.now(), b: S.bones }); LS.set('slush_local', loc.slice(-300));
   const fall = () => { if (P.y > 0) { P.y = Math.max(0, P.y - 0.08); requestAnimationFrame(fall); } };
   fall();
