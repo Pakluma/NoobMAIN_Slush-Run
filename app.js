@@ -849,7 +849,7 @@ function gameOver(){
   fall();
   setTimeout(() => showOverlay('over', newRec), 350);
   renderAccount(); renderLocalBoard();
-  submit(S.score);
+  submit(S.score, S.bones);
 }
 $('overlay').addEventListener('click', e => { if (!e.target.closest('button') || e.target.closest('#ovPlay')) start(); });
 
@@ -958,35 +958,47 @@ function renderAccount(){
   const t = el('div'); t.append(el('div', 'nm', m.name), el('div', 'sub', 'angemeldet mit Twitch')); me.appendChild(t);
   acc.appendChild(me);
   acc.appendChild(row('Dein Rekord im ' + monthShort(M.y, M.m), fmtN(myServerBest)));
-  acc.appendChild(row('Dein Rang', myRank ? '#' + myRank : '–'));
+  acc.appendChild(row('Dein Rang (Punkte)', myRank ? '#' + myRank : '–'));
+  acc.appendChild(row('Deine Knochen im ' + monthShort(M.y, M.m), fmtN(myBones)));
+  acc.appendChild(row('Dein Rang (Knochen)', myBoneRank ? '#' + myBoneRank : '–'));
   acc.appendChild(row('Rekord auf diesem Gerät', fmtN(best)));
 }
-async function submit(score){
+// Jede Runde wird gemeldet: Punkte zählen als Bestwert, Knochen werden im Monat addiert
+async function submit(score, bonesN){
   const run = currentRun; currentRun = null;
-  if (!ONLINE || !session || !run || score <= myServerBest) return;
-  const { data, error } = await sb.rpc('submit_score', { p_run: run, p_score: score });
+  if (!ONLINE || !session || !run || (score <= 0 && bonesN <= 0)) return;
+  const { data, error } = await sb.rpc('submit_score', { p_run: run, p_score: score, p_bones: bonesN });
   if (error) { $('lbStatus').textContent = 'Punkte konnten nicht gespeichert werden: ' + error.message; return; }
   myServerBest = Math.max(myServerBest, +data || 0);
-  await loadRank(); renderAccount(); loadBoard();
+  await loadMyBest(); renderAccount(); loadBoard();
 }
-let myRank = 0;
+let myRank = 0, myBones = 0, myBoneRank = 0;
 async function loadMyBest(){
-  if (!ONLINE || !session) { myServerBest = 0; myRank = 0; updRank(); return; }
-  const { data } = await sb.from('monthly_scores').select('score').eq('user_id', session.user.id).eq('month', months().cur).maybeSingle();
-  myServerBest = data ? data.score : 0;
+  if (!ONLINE || !session) { myServerBest = 0; myBones = 0; myRank = 0; myBoneRank = 0; updRank(); return; }
+  const { data } = await sb.from('monthly_scores').select('score,bones').eq('user_id', session.user.id).eq('month', months().cur).maybeSingle();
+  myServerBest = data ? data.score : 0; myBones = data ? (data.bones || 0) : 0;
   await loadRank();
 }
 async function loadRank(){
-  myRank = 0;
-  if (ONLINE && session && myServerBest > 0) {
-    const { count, error } = await sb.from('monthly_scores').select('user_id', { count: 'exact', head: true }).eq('month', months().cur).gt('score', myServerBest);
-    if (!error) myRank = (count || 0) + 1;
+  myRank = 0; myBoneRank = 0;
+  if (ONLINE && session) {
+    const cur = months().cur;
+    if (myServerBest > 0) {
+      const { count, error } = await sb.from('monthly_scores').select('user_id', { count: 'exact', head: true }).eq('month', cur).gt('score', myServerBest);
+      if (!error) myRank = (count || 0) + 1;
+    }
+    if (myBones > 0) {
+      const { count, error } = await sb.from('monthly_scores').select('user_id', { count: 'exact', head: true }).eq('month', cur).gt('bones', myBones);
+      if (!error) myBoneRank = (count || 0) + 1;
+    }
   }
   updRank();
 }
 function updRank(){ $('stRank').textContent = myRank ? '#' + myRank : '–'; }
 const CROWN = '<svg viewBox="0 0 24 24"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.2" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
 const MEDAL = c => '<svg viewBox="0 0 24 24"><path fill="#3f63c9" d="M8 2h3l2 6h-3zm5 0h3l-2 6h-3z"/><circle cx="12" cy="15" r="6.5" fill="' + c + '" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/></svg>';
+const BONE_ICO = '<svg class="bn" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg>';
+let cat = 'score'; // 'score' = Punkte, 'bones' = Knochen
 function renderRows(olId, rows, myId, emptyText){
   const ol = $(olId); ol.textContent = '';
   if (!rows.length) { ol.appendChild(el('li', 'empty', emptyText)); return; }
@@ -1001,47 +1013,71 @@ function renderRows(olId, rows, myId, emptyText){
       else li.appendChild(el('span', 'av', (r.name || '?').slice(0, 1).toUpperCase()));
     }
     li.appendChild(el('span', 'who', r.name));
-    const sc = el('span', 'sc', fmtN(r.score)); sc.appendChild(el('small', null, 'PTS')); li.appendChild(sc);
+    const sc = el('span', 'sc', fmtN(r.score));
+    if (r.unit === 'bones') sc.insertAdjacentHTML('beforeend', BONE_ICO); else sc.appendChild(el('small', null, 'PTS'));
+    li.appendChild(sc);
     ol.appendChild(li);
   });
 }
-const EMPTY_CUR = 'Noch keine Einträge in diesem Monat – sei die oder der Erste!';
-const EMPTY_PREV = 'Im letzten Monat gab es keine Einträge.';
+const EMPTY = {
+  score: ['Noch keine Einträge in diesem Monat – sei die oder der Erste!', 'Im letzten Monat gab es keine Einträge.'],
+  bones: ['Noch keine Knochen gesammelt in diesem Monat – leg los!', 'Im letzten Monat wurden keine Knochen gesammelt.']
+};
 function renderLocalBoard(){
   const loc = LS.get('slush_local', []);
   const fmt = x => new Date(x.d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' · ' + new Date(x.d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  renderRows('top2', loc.slice().sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ name: fmt(x), score: x.s })), null, 'Noch keine Läufe auf diesem Gerät.');
+  if (cat === 'bones') {
+    const fk = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' }), cm = months().cur.slice(0, 7);
+    const total = loc.filter(x => fk.format(new Date(x.d)) === cm).reduce((a, x) => a + (x.b || 0), 0);
+    $('localHead').textContent = 'Auf diesem Gerät diesen Monat gesammelt: ' + fmtN(total);
+    renderRows('top2', loc.filter(x => x.b > 0).sort((a, b) => b.b - a.b).slice(0, 10).map(x => ({ name: fmt(x), score: x.b, unit: 'bones' })), null, 'Noch keine Knochen auf diesem Gerät gesammelt.');
+  } else {
+    $('localHead').textContent = 'Deine besten Läufe auf diesem Gerät';
+    renderRows('top2', loc.slice().sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ name: fmt(x), score: x.s })), null, 'Noch keine Läufe auf diesem Gerät.');
+  }
 }
-let loading = false, prevLoadedFor = null;
+let loading = false, prevLoadedFor = null, reloadPending = false;
 async function fetchMonth(month){
-  const { data, error } = await sb.from('monthly_scores').select('user_id,name,avatar_url,score')
-    .eq('month', month).order('score', { ascending: false }).order('updated_at', { ascending: true }).limit(10);
+  let q = sb.from('monthly_scores').select('user_id,name,avatar_url,score,bones').eq('month', month);
+  q = cat === 'bones' ? q.gt('bones', 0).order('bones', { ascending: false }).order('name', { ascending: true })
+                      : q.order('score', { ascending: false }).order('updated_at', { ascending: true });
+  const { data, error } = await q.limit(10);
   if (error) throw error;
-  return (data || []).map(r => ({ user_id: r.user_id, name: r.name, avatar: r.avatar_url || '', score: r.score }));
+  return (data || []).map(r => ({ user_id: r.user_id, name: r.name, avatar: r.avatar_url || '', score: cat === 'bones' ? r.bones : r.score, unit: cat }));
+}
+function setCat(c){
+  cat = c; prevLoadedFor = null;
+  $('catScore').classList.toggle('on', c === 'score'); $('catBones').classList.toggle('on', c === 'bones');
+  $('lbTitle').textContent = c === 'bones' ? 'TOP 10 KNOCHEN' : 'TOP 10 PUNKTE';
+  loadBoard();
 }
 async function loadBoard(){
   renderMonthHeads(); renderLocalBoard();
   if (!ONLINE) {
+    $('lbTitle').textContent = cat === 'bones' ? 'TOP 10 KNOCHEN' : 'TOP 10 PUNKTE';
     renderRows('top0', [], null, 'Online-Bestenliste nicht verfügbar.');
     renderRows('top1', [], null, 'Online-Bestenliste nicht verfügbar.');
     return;
   }
-  if (loading) return; loading = true;
+  if (loading) { reloadPending = true; return; } loading = true;
   const M = months();
   const timer = setTimeout(() => { $('lbStatus').textContent = 'Bestenliste lädt gerade langsam …'; }, 8000);
   try {
     const myId = session && session.user.id;
-    renderRows('top0', await fetchMonth(M.cur), myId, EMPTY_CUR);
-    if (prevLoadedFor !== M.prev + '|' + (myId || '')) {
-      renderRows('top1', await fetchMonth(M.prev), myId, EMPTY_PREV);
-      prevLoadedFor = M.prev + '|' + (myId || '');
+    const c = cat;
+    renderRows('top0', await fetchMonth(M.cur), myId, EMPTY[c][0]);
+    if (prevLoadedFor !== M.prev + '|' + (myId || '') + '|' + c) {
+      renderRows('top1', await fetchMonth(M.prev), myId, EMPTY[c][1]);
+      prevLoadedFor = M.prev + '|' + (myId || '') + '|' + c;
     }
     $('lbStatus').textContent = '';
   } catch (e) {
     $('lbStatus').textContent = 'Bestenliste nicht erreichbar.';
-  } finally { clearTimeout(timer); loading = false; }
+  } finally { clearTimeout(timer); loading = false; if (reloadPending) { reloadPending = false; loadBoard(); } }
 }
 async function onSession(s){ session = s; await loadMyBest(); renderAccount(); loadBoard(); }
+$('catScore').onclick = () => setCat('score');
+$('catBones').onclick = () => setCat('bones');
 renderMonthHeads();
 if (ONLINE) {
   sb.auth.getSession().then(({ data }) => onSession(data.session));

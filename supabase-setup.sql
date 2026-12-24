@@ -1,4 +1,4 @@
--- NoobMAIN Slush Runner – Datenbank für die globale Top 10 (Version 3, monatlich + abgesichert)
+-- NoobMAIN Slush Runner – Datenbank für die globale Top 10 (Version 4: monatlich, abgesichert, mit Knochen-Top-10)
 -- Einmal komplett im Supabase "SQL Editor" ausführen. Kann auch erneut ausgeführt werden.
 
 -- ===== Tabellen =====
@@ -126,3 +126,44 @@ revoke all on function public.start_run()                  from public, anon;
 revoke all on function public.submit_score(uuid, integer)  from public, anon;
 grant execute on function public.start_run()                 to authenticated;
 grant execute on function public.submit_score(uuid, integer) to authenticated;
+
+-- ===== Version 4: Knochen-Top-10 (alle Knochen eines Monats werden zusammengezählt) =====
+alter table public.monthly_scores add column if not exists bones integer not null default 0 check (bones >= 0);
+create index if not exists monthly_scores_bones_idx on public.monthly_scores (month, bones desc);
+
+drop function if exists public.submit_score(uuid, integer);
+
+create or replace function public.submit_score(p_run uuid, p_score integer, p_bones integer default 0)
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare v_start timestamptz; v_secs numeric; v_name text; v_avatar text; v_best integer;
+        v_month date := date_trunc('month', now() at time zone 'Europe/Berlin')::date;
+begin
+  if auth.uid() is null then raise exception 'Nicht angemeldet'; end if;
+  if p_score is null or p_score < 0 or p_score > 999999 then raise exception 'Ungültige Punktzahl'; end if;
+  if p_bones is null or p_bones < 0 or p_bones * 10 > p_score then raise exception 'Ungültige Knochenzahl'; end if;
+  select p_name, p_avatar into v_name, v_avatar from public._twitch_profile();
+  if v_name is null then raise exception 'Nur mit Twitch-Konto möglich'; end if;
+  select started_at into v_start from runs
+   where id = p_run and user_id = auth.uid() and not used
+   for update;
+  if not found then raise exception 'Ungültige Runde'; end if;
+  update runs set used = true where id = p_run;
+  v_secs := extract(epoch from (now() - v_start));
+  if v_secs > 3 * 3600 then raise exception 'Runde abgelaufen'; end if;
+  if p_score > v_secs * 45 + 60 then raise exception 'Punktzahl nicht plausibel'; end if;
+  if p_bones > v_secs * 4 + 6 then raise exception 'Knochenzahl nicht plausibel'; end if;
+  insert into monthly_scores (user_id, month, name, avatar_url, score, bones)
+  values (auth.uid(), v_month, v_name, v_avatar, p_score, p_bones)
+  on conflict (user_id, month) do update set
+    name       = excluded.name,
+    avatar_url = excluded.avatar_url,
+    updated_at = case when excluded.score > monthly_scores.score then now() else monthly_scores.updated_at end,
+    score      = greatest(monthly_scores.score, excluded.score),
+    bones      = monthly_scores.bones + excluded.bones
+  returning score into v_best;
+  return v_best;
+end $$;
+
+revoke all on function public.submit_score(uuid, integer, integer) from public, anon;
+grant execute on function public.submit_score(uuid, integer, integer) to authenticated;
