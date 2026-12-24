@@ -1,5 +1,5 @@
 // NoobMAIN Slush Runner – Offline-Unterstützung
-const CACHE = 'slush-runner-v16';
+const CACHE = 'slush-runner-v17';
 const SHELL = ['./', 'index.html', 'app.js', 'config.js', 'manifest.json', 'title.jpg', 'logo.jpg', 'game-logo.png', 'slush-dog.png', 'slush-rig.json', 'park-bg.webp', 'park-path.webp', 'park-grass.webp',
   'vendor/three.module.min.js', 'vendor/supabase.js', 'vendor/fredoka-500.woff2', 'vendor/fredoka-600.woff2', 'vendor/fredoka-700.woff2', 'icons/icon-192.png', 'icons/icon-512.png'];
 

@@ -220,9 +220,9 @@ function paintTex(url, rx, cb){
 }
 const pathPaint = paintTex('park-path.webp', 240 / (2.7 * 1240 / 90));
 path.material.map = pathPaint; path.material.color.setHex(0xffffff); path.material.needsUpdate = true;
-const frontPaint = paintTex('park-grass.webp', 240 / (0.6 * 1900 / 57)); frontPaint.wrapT = THREE.MirroredRepeatWrapping; frontPaint.repeat.y = 8 / 0.6;
-const front = new THREE.Mesh(new THREE.PlaneGeometry(240, 8), new THREE.MeshLambertMaterial({ map: frontPaint, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-front.rotation.x = -Math.PI / 2; front.position.set(20, 0.012, 1.35 + 4); front.receiveShadow = true; scene.add(front);
+// nahtlose gemalte Wiese (aus vielen Stücken des Park-Bilds zusammengesetzt) für den ganzen Boden
+const groundPaint = paintTex('park-grass.webp', 240 / 7); groundPaint.wrapT = THREE.RepeatWrapping; groundPaint.repeat.y = 200 / 7;
+ground.material.map = groundPaint; ground.material.color.setHex(0xffffff); ground.material.needsUpdate = true;
 
 const XMIN = -16, SPAN = 64; // Bereich, in dem Deko wiederverwendet wird
 const dummy = new THREE.Object3D();
@@ -977,7 +977,7 @@ function update(dt){
   }
   // Deko bewegen
   grassTex.offset.x += move / (240 / 36);
-  pathPaint.offset.x += move * pathPaint.repeat.x / 240; frontPaint.offset.x += move * frontPaint.repeat.x / 240;
+  pathPaint.offset.x += move * pathPaint.repeat.x / 240; groundPaint.offset.x += move * groundPaint.repeat.x / 240;
   moveBackdrop(move);
   for (const r of [stonesF, stonesB, slabs, posts, rails1, rails2, tufts, flowers, clover]) updRow(r, move);
   // Blüten und Herzen müssen exakt zusammen laufen
