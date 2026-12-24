@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write   # fälschungssicherer GitHub-Ausweis für den Signierschlüssel
 
 # nie zwei Bauvorgänge gleichzeitig (wichtig für den Signierschlüssel)
 concurrency:
@@ -76,13 +77,16 @@ jobs:
         run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#140c33' --iconBackgroundColorDark '#140c33' --splashBackgroundColor '#140c33' --splashBackgroundColorDark '#140c33'
 
       # Fester Signierschlüssel: wird beim ersten Mal hier bei GitHub erzeugt und nur VERSCHLÜSSELT im Repo gespeichert.
-      # Das Passwort kennt nur das Repo-Geheimnis SIGNING_PASSWORD (Settings → Secrets and variables → Actions).
+      # Das Passwort gibt die Supabase-Funktion "signing-key" nur an Läufe DIESES Repos auf main heraus
+      # (geprüft über den fälschungssicheren GitHub-OIDC-Ausweis). Forks bekommen nichts.
       - name: Signierschlüssel vorbereiten
         id: key
-        env:
-          PW: ${{ secrets.SIGNING_PASSWORD }}
         run: |
-          if [ -z "$PW" ]; then echo "Kein SIGNING_PASSWORD hinterlegt – baue Test-APK"; echo "mode=debug" >> "$GITHUB_OUTPUT"; exit 0; fi
+          OIDC=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=slush-signing" | jq -r .value) || OIDC=""
+          PW=$(curl -sf -X POST -H "Authorization: Bearer $OIDC" https://ucyrtzznjxgqcudcfsam.supabase.co/functions/v1/signing-key) || PW=""
+          if [ -z "$PW" ]; then echo "Signierschlüssel nicht verfügbar – baue Test-APK"; echo "mode=debug" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "::add-mask::$PW"
+          echo "PW=$PW" >> "$GITHUB_ENV"
           if [ ! -f signing/release.jks.enc ]; then
             mkdir -p signing
             keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -alias slush -keyalg RSA -keysize 4096 -validity 36500 \
@@ -99,8 +103,6 @@ jobs:
 
       - name: APK bauen
         working-directory: app/android
-        env:
-          PW: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           chmod +x gradlew
           if [ "${{ steps.key.outputs.mode }}" = "release" ]; then
