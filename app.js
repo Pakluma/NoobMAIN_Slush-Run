@@ -220,13 +220,49 @@ for (let i = 0; i < 70; i++) { tuftCol.setHex([0xff7aa8, 0xffe14d, 0xffffff, 0xe
    Bäume, Büsche, Hügel, Wolken, Deko
    ============================================================ */
 const LEAF = [0x58a83a, 0x4d9b31, 0x67b845, 0x3f8a2a];
+// Obstsorten: Farbe, Größe, Streckung (Birne), Anzahl
+const FRUITS = [
+  { c: 0xe63b2e, r: .14, sy: 1.0, n: 22 },   // Apfel rot
+  { c: 0x9ccc2c, r: .14, sy: 1.0, n: 20 },   // Apfel grün
+  { c: 0xff9a1f, r: .14, sy: 1.0, n: 20 },   // Orange
+  { c: 0xe8d43a, r: .12, sy: 1.3, n: 18 },   // Birne
+  { c: 0xb0122e, r: .08, sy: 1.0, n: 36 },   // Kirschen
+  { c: 0x7a3fa0, r: .1, sy: 1.15, n: 24 },   // Pflaumen
+];
+const fruitGeo = new THREE.SphereGeometry(1, 10, 8);
+const leafTmp = new THREE.Color();
 function makeTree(big){
   const g = new THREE.Group();
   const h = big ? rnd(2.2, 2.8) : rnd(1.6, 2.1);
-  g.add(mesh(G.cyl(0.17, 0.27, h, 9), toon(0x80552f), { p: [0, h / 2, 0], out: 1.06 }));
+  const bark = toon(0x80552f);
+  g.add(mesh(G.cyl(0.17, 0.27, h, 9), bark, { p: [0, h / 2, 0], out: 1.06 }));
+  // Wurzelansatz und zwei Äste
+  g.add(mesh(G.cyl(0.26, 0.42, .28, 9), bark, { p: [0, .14, 0], out: 1.05 }));
+  g.add(mesh(G.cyl(0.06, 0.11, 1.0, 7), bark, { p: [.32, h + .05, .05], r: [0, 0, -0.85], out: 1.08 }));
+  g.add(mesh(G.cyl(0.05, 0.1, .9, 7), bark, { p: [-.3, h + .15, -.05], r: [0, 0, 0.8], out: 1.08 }));
   const c = LEAF[Math.floor(Math.random() * LEAF.length)];
   const blobs = [[0, h + .75, 0, 1.25], [.85, h + .35, .25, .95], [-.85, h + .45, -.15, 1.0], [.25, h + 1.45, -.2, .95], [-.45, h + 1.15, .45, .85], [.6, h + 1.1, -.45, .8]];
-  for (const [x, y, z, r] of blobs) g.add(mesh(G.sph(r, 14, 10), toon(c), { p: [x, y, z], out: 1.045, outMat: OUT_G }));
+  blobs.forEach(([x, y, z, r], i) => {
+    // jede Laubkugel leicht anders getönt → lebendigere Krone
+    const shade = leafTmp.setHex(c).offsetHSL(rnd(-.015, .015), 0, (i % 3 - 1) * .035).getHex();
+    g.add(mesh(G.sph(r, 14, 10), toon(shade), { p: [x, y, z], out: 1.045, outMat: OUT_G }));
+  });
+  // ca. zwei Drittel der Bäume tragen Obst
+  if (Math.random() < 0.68) {
+    const f = FRUITS[Math.floor(Math.random() * FRUITS.length)];
+    const n = big ? f.n : Math.round(f.n * .7);
+    const im = new THREE.InstancedMesh(fruitGeo, toon(f.c), n);
+    const d = new THREE.Object3D(), v = new THREE.Vector3();
+    for (let k = 0; k < n; k++) {
+      const [bx, by, bz, br] = blobs[k % blobs.length];
+      v.set(rnd(-1, 1), rnd(-.55, 1), rnd(-1, 1)).normalize();
+      d.position.set(bx + v.x * br * .97, by + v.y * br * .97, bz + v.z * br * .97);
+      d.scale.set(f.r, f.r * f.sy, f.r); d.rotation.set(rnd(-.3, .3), 0, rnd(-.3, .3));
+      d.updateMatrix(); im.setMatrixAt(k, d.matrix);
+    }
+    im.castShadow = false;
+    g.add(im);
+  }
   return g;
 }
 const trees = [];
@@ -263,15 +299,45 @@ function makeBench(){
   for (const x of [-.65, .65]) { g.add(mesh(G.box(.07, .5, .5), m, { p: [x, .25, -.05] })); g.add(mesh(G.box(.07, .5, .07), m, { p: [x, .7, -.38] })); }
   return g;
 }
+const lampMat = new THREE.MeshToonMaterial({ color: 0xfff3b0, gradientMap: grad, emissive: 0x6b5a10 });
+// Licht der Laternen (nur nachts sichtbar): Leuchten um die Lampe, Lichtkegel und Lichtfleck auf dem Weg
+const lampGlowTex = canvasTex(128, 128, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  r.addColorStop(0, 'rgba(255,245,200,1)'); r.addColorStop(.18, 'rgba(255,214,120,.85)'); r.addColorStop(.5, 'rgba(255,180,80,.25)'); r.addColorStop(1, 'rgba(255,170,60,0)');
+  g.fillStyle = r; g.fillRect(0, 0, w, w);
+});
+const poolTex = canvasTex(128, 128, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  r.addColorStop(0, 'rgba(255,214,140,1)'); r.addColorStop(.45, 'rgba(255,196,110,.55)'); r.addColorStop(1, 'rgba(255,180,90,0)');
+  g.fillStyle = r; g.fillRect(0, 0, w, w);
+});
+const beamTex = canvasTex(8, 128, (g, w, h) => {
+  const r = g.createLinearGradient(0, 0, 0, h);
+  r.addColorStop(0, 'rgba(255,220,150,.9)'); r.addColorStop(.7, 'rgba(255,220,150,.3)'); r.addColorStop(1, 'rgba(255,220,150,0)');
+  g.fillStyle = r; g.fillRect(0, 0, w, h);
+});
+const lightMat = o => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }, o));
+const glowMat = new THREE.SpriteMaterial({ map: lampGlowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+const poolMat = lightMat({ map: poolTex, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const beamMat = lightMat({ map: beamTex, side: THREE.DoubleSide });
+const poolGeo = new THREE.PlaneGeometry(1, 1); poolGeo.rotateX(-Math.PI / 2);
+const beamGeo = new THREE.ConeGeometry(1.25, 2.35, 20, 1, true);
 function makeLamp(){
   const g = new THREE.Group(), m = toon(0x2f3340);
   g.add(mesh(G.cyl(.06, .09, 2.6, 8), m, { p: [0, 1.3, 0], out: 1.08 }));
   g.add(mesh(G.cyl(.18, .12, .3, 8), m, { p: [0, 2.68, 0] }));
-  g.add(mesh(G.sph(.13, 10, 8), toon(0xfff3b0, 0x6b5a10), { p: [0, 2.55, 0] }));
+  g.add(mesh(G.sph(.13, 10, 8), lampMat, { p: [0, 2.55, 0], shadow: false }));
+  const glow = new THREE.Sprite(glowMat); glow.position.set(0, 2.55, 0); glow.scale.setScalar(1.7); glow.renderOrder = 5; g.add(glow);
+  const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 1.3, 0); beam.renderOrder = 4; g.add(beam);
+  // Lichtfleck: reicht vom Fuß der Laterne über den Zaun bis auf den Weg
+  const pool = new THREE.Mesh(poolGeo, poolMat); pool.position.set(0, 0.075, 1.6); pool.scale.set(5.2, 1, 5.0); pool.renderOrder = 3; g.add(pool);
+  g.traverse(o => { if (o === glow || o === beam || o === pool) o.castShadow = false; });
   return g;
 }
 const decos = [];
-[makeBench(), makeLamp(), makeBench(), makeLamp()].forEach((g, i) => { const d = { g, x: XMIN + 8 + i * 16 }; g.position.set(d.x, 0, -3.1); scene.add(g); decos.push(d); });
+// 5 Laternen gleichmäßig verteilt, dazwischen 2 Bänke
+for (let i = 0; i < 5; i++) { const g = makeLamp(), d = { g, x: XMIN + 3 + i * (SPAN / 5) }; g.position.set(d.x, 0, -2.45); scene.add(g); decos.push(d); }
+for (let i = 0; i < 2; i++) { const g = makeBench(), d = { g, x: XMIN + 9.4 + i * (SPAN / 2) }; g.position.set(d.x, 0, -3.1); scene.add(g); decos.push(d); }
 // Hügel
 const hills = [];
 for (let i = 0; i < 7; i++) {
@@ -309,10 +375,13 @@ const starGeo = new THREE.BufferGeometry();
 { const a = new Float32Array(260 * 3); for (let i = 0; i < 260; i++) { a[i * 3] = rnd(-1, 1); a[i * 3 + 1] = rnd(0.05, 1); a[i * 3 + 2] = 0; } starGeo.setAttribute('position', new THREE.BufferAttribute(a, 3)); }
 const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
 const stars = new THREE.Points(starGeo, starMat); stars.frustumCulled = false; camera.add(stars);
-const cloudMat = toon(0xffffff, 0x445566), lampMat = toon(0xfff3b0, 0x6b5a10);
+const cloudMat = toon(0xffffff, 0x445566);
 const cyc = { blk: 0, dog: new THREE.Color(1, 1, 1) };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const tmpC = new THREE.Color();
+function setLampLight(k){
+  glowMat.opacity = k; poolMat.opacity = 0.85 * k; beamMat.opacity = 0.14 * k;
+}
 function updateCycle(){
   const blk = Math.floor(S.score / 1000), night = blk % 2 === 1;
   if (blk !== cyc.blk) { if (S.mode === 'play' && blk > cyc.blk) showPop(night ? 'Gute Nacht! 🌙' : 'Guten Morgen! ☀️'); cyc.blk = blk; }
@@ -338,13 +407,15 @@ function updateCycle(){
     sun.color.setHex(0xffb070).lerp(tmpC.setHex(0x8ea4ff), lit); sun.intensity = 1.3 - 0.6 * lit;
     hemi.color.setHex(0xe2f4ff).lerp(tmpC.setHex(0x6b7ad0), lit); hemi.intensity = 1.0 - 0.42 * lit;
     cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0x6f76ad), lit);
-    lampMat.emissive.setHex(0x6b5a10).lerp(tmpC.setHex(0xffcc66), lit);
+    lampMat.emissive.setHex(0x6b5a10).lerp(tmpC.setHex(0xffd27a), sm(0, 0.5, lit) );
+    setLampLight(0.25 + 0.75 * lit);
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(0.74, 0.8, 1.0), lit);
   } else {
     sun.color.setHex(0xffb070).lerp(tmpC.setHex(0xfff0d2), lit); sun.intensity = 1.4 + 1.1 * lit;
     hemi.color.setHex(0xe2f4ff); hemi.intensity = 1.0 + 0.35 * lit;
     cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0xffffff), lit);
     lampMat.emissive.setHex(0x6b5a10);
+    setLampLight(0);
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(1, 1, 1), lit);
   }
 }
