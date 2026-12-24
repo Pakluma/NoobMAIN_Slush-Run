@@ -75,12 +75,11 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Slush-Runner.apk"
 
       - name: APK unter "Releases" bereitstellen
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: app-${{ github.run_number }}
-          name: Slush Runner App (Build ${{ github.run_number }})
-          body: |
-            Android-App für NoobMAIN Slush Runner.
-            Installieren: Datei aufs Handy laden, öffnen und "Installation aus unbekannten Quellen" erlauben.
-          files: Slush-Runner.apk
-          make_latest: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "app-${{ github.run_number }}" Slush-Runner.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Slush Runner App (Build ${{ github.run_number }})" \
+            --notes "Android-App für NoobMAIN Slush Runner. Installieren: Datei aufs Handy laden, öffnen und Installation aus unbekannten Quellen erlauben." \
+            --latest
