@@ -1171,7 +1171,7 @@ function showOverlay(kind, newRec){
     $('ovRec').hidden = true; $('ovPlayTxt').textContent = 'SPIELEN'; $('ovSub').textContent = 'oder Leertaste drücken';
   } else {
     $('ovTitle').hidden = false; $('ovTitle').textContent = 'AUTSCH!';
-    $('ovScore').textContent = fmtN(S.score) + ' Punkte · ' + S.bones + ' Knochen';
+    $('ovScore').textContent = fmtN(S.score) + ' Punkte · ' + S.bones + ' Snacks';
     $('ovRec').hidden = !newRec; $('ovPlayTxt').textContent = 'NOCHMAL'; $('ovSub').textContent = 'oder Leertaste drücken';
     if (ONLINE && !session) { const b = twitchButton('Anmelden & in die Top 10'); b.style.width = 'auto'; extra.appendChild(b); }
   }
@@ -1300,8 +1300,8 @@ function renderAccount(){
   acc.appendChild(me);
   acc.appendChild(row('Dein Rekord im ' + monthShort(M.y, M.m), fmtN(myServerBest)));
   acc.appendChild(row('Dein Rang (Punkte)', myRank ? '#' + myRank : '–'));
-  acc.appendChild(row('Deine Knochen im ' + monthShort(M.y, M.m), fmtN(myBones)));
-  acc.appendChild(row('Dein Rang (Knochen)', myBoneRank ? '#' + myBoneRank : '–'));
+  acc.appendChild(row('Deine Snacks im ' + monthShort(M.y, M.m), fmtN(myBones)));
+  acc.appendChild(row('Dein Rang (Snacks)', myBoneRank ? '#' + myBoneRank : '–'));
   acc.appendChild(row('Deine IRL-Schritte im ' + monthShort(M.y, M.m), myStepsOn() || mySteps ? fmtN(mySteps) : '–'));
   acc.appendChild(row('Rekord auf diesem Gerät', fmtN(best)));
   // IRL-Schritte (Health Connect, nur in der Android-App)
@@ -1391,12 +1391,12 @@ async function stepsOff(){
   setStepsMsg('Verbindung getrennt. Deine bisherige Monatssumme bleibt in der Wertung stehen.');
   renderAccount();
 }
-// Jede Runde wird gemeldet: Punkte zählen als Bestwert, Knochen werden im Monat addiert
+// Jede Runde wird gemeldet: Punkte zählen als Bestwert, Snacks werden im Monat addiert
 async function submit(score, bonesN){
   const run = currentRun; currentRun = null;
   if (!ONLINE || !session || !run || (score <= 0 && bonesN <= 0)) return;
   const { data, error } = await sb.rpc('submit_score', { p_run: run, p_score: score, p_bones: bonesN });
-  if (error) { $('lbStatus').textContent = 'Punkte konnten nicht gespeichert werden: ' + error.message; return; }
+  if (error) { $('lbStatus').textContent = 'Punkte konnten nicht gespeichert werden: ' + error.message.replace(/Knochen/g, 'Snack'); return; }
   myServerBest = Math.max(myServerBest, +data || 0);
   await loadMyBest(); renderAccount(); loadBoard();
 }
@@ -1427,7 +1427,7 @@ const CROWN = '<svg viewBox="0 0 24 24"><path fill="#ffc83d" stroke="#8a5a00" st
 const MEDAL = c => '<svg viewBox="0 0 24 24"><path fill="#3f63c9" d="M8 2h3l2 6h-3zm5 0h3l-2 6h-3z"/><circle cx="12" cy="15" r="6.5" fill="' + c + '" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/></svg>';
 const BONE_ICO = '<svg class="bn" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg>';
 const STEP_ICO = '<svg class="bn" viewBox="0 0 24 24" aria-hidden="true"><path fill="#7fe0a0" d="M8.5 2c1.9 0 3 2.2 2.6 5.2-.3 2.4-1.3 4-2.9 4-1.7 0-2.6-1.7-2.5-4.2C5.8 4.2 6.8 2 8.5 2zM6 13.2l4.6.6c.1 2.4-.6 4.6-2.6 4.4-1.6-.2-2.2-2.3-2-5zM15.5 6c1.7 0 2.7 1.8 2.5 4.6-.1 2.5-1.1 4-2.6 4-1.9 0-2.9-2.2-2.5-5.1.3-2.2 1.2-3.5 2.6-3.5zM13 16.4l4.6-.5c.3 2.6-.3 4.8-2 5-2 .3-2.7-1.9-2.6-4.5z"/></svg>';
-let cat = 'score'; // 'score' = Punkte, 'bones' = Knochen, 'steps' = IRL-Schritte
+let cat = 'score'; // 'score' = Punkte, 'bones' = Snacks, 'steps' = IRL-Schritte
 function renderRows(olId, rows, myId, emptyText){
   const ol = $(olId); ol.textContent = '';
   if (!rows.length) { ol.appendChild(el('li', 'empty', emptyText)); return; }
@@ -1450,7 +1450,7 @@ function renderRows(olId, rows, myId, emptyText){
 }
 const EMPTY = {
   score: ['Noch keine Einträge in diesem Monat – sei die oder der Erste!', 'Im letzten Monat gab es keine Einträge.'],
-  bones: ['Noch keine Knochen gesammelt in diesem Monat – leg los!', 'Im letzten Monat wurden keine Knochen gesammelt.'],
+  bones: ['Noch keine Snacks gesammelt in diesem Monat – leg los!', 'Im letzten Monat wurden keine Snacks gesammelt.'],
   steps: ['Noch niemand hat diesen Monat IRL-Schritte verbunden. In der Android-App unter Profil verbinden!', 'Im letzten Monat wurden keine IRL-Schritte gemeldet.']
 };
 function renderLocalBoard(){
@@ -1465,7 +1465,7 @@ function renderLocalBoard(){
     const fk = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' }), cm = months().cur.slice(0, 7);
     const total = loc.filter(x => fk.format(new Date(x.d)) === cm).reduce((a, x) => a + (x.b || 0), 0);
     $('localHead').textContent = 'Auf diesem Gerät diesen Monat gesammelt: ' + fmtN(total);
-    renderRows('top2', loc.filter(x => x.b > 0).sort((a, b) => b.b - a.b).slice(0, 10).map(x => ({ name: fmt(x), score: x.b, unit: 'bones' })), null, 'Noch keine Knochen auf diesem Gerät gesammelt.');
+    renderRows('top2', loc.filter(x => x.b > 0).sort((a, b) => b.b - a.b).slice(0, 10).map(x => ({ name: fmt(x), score: x.b, unit: 'bones' })), null, 'Noch keine Snacks auf diesem Gerät gesammelt.');
   } else {
     $('localHead').textContent = 'Deine besten Läufe auf diesem Gerät';
     renderRows('top2', loc.slice().sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ name: fmt(x), score: x.s })), null, 'Noch keine Läufe auf diesem Gerät.');

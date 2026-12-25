@@ -1,6 +1,6 @@
 # NoobMAIN Slush Runner
 
-3D-Laufspiel für die Community von twitch.tv/pakluma: Renn mit Slush, dem Jack Russell, durch den Park und sammle goldene Knochen.
+3D-Laufspiel für die Community von twitch.tv/pakluma: Renn mit Slush, dem Jack Russell, durch den Park und sammle goldene Snacks.
 Spielbar im Browser und als App (Handy und PC), mit Twitch-Login und monatlicher globaler Top 10.
 
 ## Inhalt
@@ -83,7 +83,7 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 
 - Springen: Leertaste / ↑ / W / Tippen (gedrückt halten = höher springen)
 - Ducken: ↓ / S / auf dem Spielfeld nach unten wischen (in der Luft: schneller landen)
-- Goldene Knochen einsammeln: je +10 Punkte. Sie hängen oft im Bogen über Hindernissen oder unter Vögeln.
+- Goldene Snacks einsammeln: je +10 Punkte. Sie hängen oft im Bogen über Hindernissen oder unter Vögeln.
 - Tag & Nacht: Alle 1000 Punkte wechseln Tag und Nacht. Sonne bzw. Mond wandern von links nach rechts über den Himmel –
   daran sieht man, wie weit es bis zum nächsten Wechsel ist. Morgen- und Abendrot, nachts Sterne und leuchtende Laternen.
 - Das Tempo steigt langsam an und nähert sich einer Höchstgeschwindigkeit – schwerer, aber nie unfair.
@@ -100,11 +100,11 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 - Ältere Monate bleiben in Supabase gespeichert (Table Editor → `monthly_scores`), z. B. um Monatssieger zu küren.
 - Wer schon die SQL-Datei einer älteren Version ausgeführt hat: einfach die neue ausführen, vorhandene Einträge werden übernommen.
 
-## Knochen-Top-10
+## Snacks-Top-10
 
-- Über die Umschaltung „Punkte | Knochen“ in der Bestenliste gibt es eine eigene Top 10 für Knochen.
-- Dort zählen alle Knochen aus allen Runden eines Monats zusammen (Neustart ebenfalls am 1.).
-- Der Server prüft, ob die Knochen zur Punktzahl und zur Spielzeit passen.
+- Über die Umschaltung „Punkte | Snacks | IRL-Schritte“ in der Bestenliste gibt es eine eigene Top 10 für Snacks.
+- Dort zählen alle Snacks aus allen Runden eines Monats zusammen (Neustart ebenfalls am 1.).
+- Der Server prüft, ob die Snacks zur Punktzahl und zur Spielzeit passen.
 
 ## Sicherheit – wer darf was?
 
@@ -117,7 +117,7 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 | Spiel/Code ändern | ❌ (nur dein GitHub-Repo) | ✅ |
 
 - Punkte gehen nur mit Twitch-Login und nur zu einer Runde, die der Server gestartet hat.
-  Der Server prüft, ob die Punkte zur gespielten Zeit passen (max. ~45 Punkte pro Sekunde inkl. Knochen).
+  Der Server prüft, ob die Punkte zur gespielten Zeit passen (max. ~45 Punkte pro Sekunde inkl. Snacks).
 - Wie bei jedem Browserspiel lässt sich Schummeln nicht zu 100 % verhindern: Wer sehr viel Aufwand treibt,
   könnte Punkte schicken, ohne wirklich zu spielen – muss dafür aber trotzdem die passende Zeit abwarten.
   Auffällige Einträge löschst du in Supabase unter **Table Editor → monthly_scores**.

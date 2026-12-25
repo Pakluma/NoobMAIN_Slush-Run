@@ -69,7 +69,7 @@
     <section id="secPlay">
       <div class="stats">
         <div class="stat"><div><small>Punkte</small><b id="stScore">0</b></div></div>
-        <div class="stat bones"><svg class="ico" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><div><small>Knochen</small><b id="stBones">0</b></div></div>
+        <div class="stat bones"><svg class="ico" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><div><small>Snacks</small><b id="stBones">0</b></div></div>
         <div class="stat"><div><small>Rang</small><b id="stRank">–</b></div></div>
         <button class="sq" id="setBtn" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
         <button class="sq" id="muteBtn" type="button" aria-label="Ton an/aus"></button>
@@ -140,8 +140,8 @@
       </style>
       <div id="stage" class="atstart">
         <div id="hud" class="hide">
-          <div class="grp"><div class="chip"><small>PUNKTE</small><b id="hudScore">0</b></div><div class="chip g"><small>KNOCHEN</small><b id="hudBones">0</b></div></div>
-          <div class="grp"><div class="chip"><small>MONATSREKORD</small><b id="hudHi">0</b></div><div class="chip g"><small>KNOCHEN IM MONAT</small><b id="hudMonthBones">0</b></div></div>
+          <div class="grp"><div class="chip"><small>PUNKTE</small><b id="hudScore">0</b></div><div class="chip g"><small>SNACKS</small><b id="hudBones">0</b></div></div>
+          <div class="grp"><div class="chip"><small>MONATSREKORD</small><b id="hudHi">0</b></div><div class="chip g"><small>SNACKS IM MONAT</small><b id="hudMonthBones">0</b></div></div>
         </div>
         <img id="gameLogo" src="game-logo.png" alt="">
         <div id="pop">+10</div>
@@ -233,7 +233,7 @@
         <div class="lbh"><svg viewBox="0 0 24 24" fill="#ffc83d"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm-1 4v1a2 2 0 0 0 1 1.7V7zm11 0v2.7A2 2 0 0 0 18 8V7z"/></svg><span id="lbTitle">TOP 10</span><svg viewBox="0 0 24 24" fill="#ffc83d"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm-1 4v1a2 2 0 0 0 1 1.7V7zm11 0v2.7A2 2 0 0 0 18 8V7z"/></svg></div>
         <div class="cats" role="tablist">
           <button id="catScore" class="on" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3z"/></svg>Punkte</button>
-          <button id="catBones" type="button"><svg viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg>Knochen</button>
+          <button id="catBones" type="button"><svg viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg>Snacks</button>
           <button id="catSteps" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#7fe0a0" d="M8.5 2c1.9 0 3 2.2 2.6 5.2-.3 2.4-1.3 4-2.9 4-1.7 0-2.6-1.7-2.5-4.2C5.8 4.2 6.8 2 8.5 2zM6 13.2l4.6.6c.1 2.4-.6 4.6-2.6 4.4-1.6-.2-2.2-2.3-2-5zM15.5 6c1.7 0 2.7 1.8 2.5 4.6-.1 2.5-1.1 4-2.6 4-1.9 0-2.9-2.2-2.5-5.1.3-2.2 1.2-3.5 2.6-3.5zM13 16.4l4.6-.5c.3 2.6-.3 4.8-2 5-2 .3-2.7-1.9-2.6-4.5z"/></svg>IRL-Schritte</button>
         </div>
         <div class="tabs" role="tablist">
