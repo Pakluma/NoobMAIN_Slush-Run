@@ -74,7 +74,7 @@ jobs:
       - name: App-Symbol einsetzen
         continue-on-error: true
         working-directory: app
-        run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#ffffff' --iconBackgroundColorDark '#ffffff' --splashBackgroundColor '#140c33' --splashBackgroundColorDark '#140c33'
+        run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#111825' --iconBackgroundColorDark '#111825' --splashBackgroundColor '#140c33' --splashBackgroundColorDark '#140c33'
 
       # Fester Signierschlüssel: wird beim ersten Mal hier bei GitHub erzeugt und nur VERSCHLÜSSELT im Repo gespeichert.
       # Das Passwort gibt die Supabase-Funktion "signing-key" nur an Läufe DIESES Repos auf main heraus
