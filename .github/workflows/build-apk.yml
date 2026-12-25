@@ -76,6 +76,10 @@ jobs:
           grep -E "versionCode|versionName" android/app/build.gradle
           # Health Connect braucht mindestens Android 8 (API 26)
           sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
+          # Health Connect braucht Android-Bauwerkzeug 8.9.1+ und Kompilierung gegen Android 16 (API 36)
+          sed -i 's/compileSdkVersion = [0-9]*/compileSdkVersion = 36/' android/variables.gradle
+          sed -i "s/com.android.tools.build:gradle:[0-9.]*/com.android.tools.build:gradle:8.9.1/" android/build.gradle
+          grep -n "gradle:" android/build.gradle; cat android/variables.gradle; grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
           # Erlaubnis "Schritte lesen" + Pflicht-Einträge für Health Connect (Datenschutz-Hinweis)
           python3 - <<'PY'
           p = 'android/app/src/main/AndroidManifest.xml'
