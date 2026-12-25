@@ -102,6 +102,14 @@ jobs:
           fi
           echo "mode=release" >> "$GITHUB_OUTPUT"
 
+      # Eigene, exakt bemessene Symbol-Dateien (das Werkzeug oben würde sonst noch einen Rand hinzufügen)
+      - name: Eigenes App-Symbol übernehmen
+        run: |
+          RES=app/android/app/src/main/res
+          find $RES -name 'ic_launcher*' -path '*mipmap*' -delete
+          cp -r android-res/* $RES/
+          ls $RES/mipmap-xxxhdpi
+
       - name: APK bauen
         working-directory: app/android
         run: |
