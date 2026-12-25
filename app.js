@@ -1389,13 +1389,13 @@ async function fetchMonth(month){
 function setCat(c){
   cat = c; prevLoadedFor = null;
   $('catScore').classList.toggle('on', c === 'score'); $('catBones').classList.toggle('on', c === 'bones');
-  $('lbTitle').textContent = c === 'bones' ? 'TOP 10 KNOCHEN' : 'TOP 10 PUNKTE';
+  $('lbTitle').textContent = 'TOP 10';
   loadBoard();
 }
 async function loadBoard(){
   renderMonthHeads(); renderLocalBoard();
   if (!ONLINE) {
-    $('lbTitle').textContent = cat === 'bones' ? 'TOP 10 KNOCHEN' : 'TOP 10 PUNKTE';
+    $('lbTitle').textContent = 'TOP 10';
     renderRows('top0', [], null, 'Online-Bestenliste nicht verfügbar.');
     renderRows('top1', [], null, 'Online-Bestenliste nicht verfügbar.');
     return;
