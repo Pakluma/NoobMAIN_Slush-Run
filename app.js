@@ -1302,7 +1302,94 @@ function renderAccount(){
   acc.appendChild(row('Dein Rang (Punkte)', myRank ? '#' + myRank : '–'));
   acc.appendChild(row('Deine Knochen im ' + monthShort(M.y, M.m), fmtN(myBones)));
   acc.appendChild(row('Dein Rang (Knochen)', myBoneRank ? '#' + myBoneRank : '–'));
+  acc.appendChild(row('Deine IRL-Schritte im ' + monthShort(M.y, M.m), myStepsOn() || mySteps ? fmtN(mySteps) : '–'));
   acc.appendChild(row('Rekord auf diesem Gerät', fmtN(best)));
+  // IRL-Schritte (Health Connect, nur in der Android-App)
+  const sbox = el('div', 'stepsbox');
+  sbox.appendChild(el('h4', null, '👟 IRL-Schritte'));
+  if (!hcPlugin()) {
+    sbox.appendChild(el('p', 'muted', 'Deine echten Schritte aus dem Alltag kannst du in der Android-App verbinden. Dann zählen sie in der Monatswertung „IRL-Schritte“.'));
+  } else {
+    sbox.appendChild(el('p', 'muted', myStepsOn()
+      ? 'Verbunden mit Health Connect. Deine Monatssumme wird beim Öffnen der App aktualisiert. Es wird nur die Summe deiner Schritte übertragen, keine anderen Gesundheitsdaten. Von Hand eingetragene Schritte zählen nicht.'
+      : 'Verbinde Health Connect, damit deine echten Schritte in der Monatswertung zählen. Es wird nur die Monats-Summe deiner Schritte übertragen, keine anderen Gesundheitsdaten.'));
+    const b = el('button', 'btn2', myStepsOn() ? 'Schritte jetzt aktualisieren' : 'IRL-Schritte verbinden'); b.type = 'button';
+    b.onclick = () => syncSteps(true);
+    sbox.appendChild(b);
+    if (myStepsOn()) { const off = el('button', 'btn2 ghost', 'Verbindung trennen'); off.type = 'button'; off.onclick = stepsOff; sbox.appendChild(off); }
+    sbox.appendChild(el('p', 'help', 'Samsung-Handy? In Samsung Health unter Einstellungen → Health Connect die Synchronisierung einschalten, sonst kommen dort keine Schritte an.'));
+    const st = el('p', 'help'); st.id = 'stepsStatus'; st.textContent = stepsMsg; sbox.appendChild(st);
+  }
+  acc.appendChild(sbox);
+}
+/* ============================================================
+   IRL-Schritte über Health Connect (Android-App)
+   ============================================================ */
+let mySteps = 0, stepsMsg = '', stepsBusy = false;
+const myStepsOn = () => !!LS.get('slush_steps_on', false);
+function hcPlugin(){ const C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.HealthConnect ? C.Plugins.HealthConnect : null; }
+function setStepsMsg(t){ stepsMsg = t; const e = document.getElementById('stepsStatus'); if (e) e.textContent = t; }
+// Monatsanfang (00:00 deutsche Zeit) als Datum
+function berlinMonthStart(y, m){
+  const guess = new Date(Date.UTC(y, m - 1, 1, 0, 0));
+  const off = (new Date(guess.toLocaleString('en-US', { timeZone: 'Europe/Berlin' })) - new Date(guess.toLocaleString('en-US', { timeZone: 'UTC' })));
+  return new Date(guess.getTime() - off);
+}
+const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+async function readSteps(from, to){
+  const hc = hcPlugin(); let token, all = [];
+  do {
+    const res = await hc.readRecords({ type: 'Steps', timeRangeFilter: { type: 'between', startTime: from.toISOString(), endTime: to.toISOString() }, pageSize: 1000, pageToken: token });
+    all = all.concat(res.records || []); token = res.pageToken;
+  } while (token && all.length < 200000);
+  // von Hand eingetragene Schritte zählen nicht (recordingMethod 3 = manuelle Eingabe)
+  const days = {};
+  for (const r of all) {
+    if (r.metadata && +r.metadata.recordingMethod === 3) continue;
+    const k = dayKey.format(new Date(r.startTime)), o = (r.metadata && r.metadata.dataOrigin) || '?';
+    (days[k] = days[k] || {})[o] = (days[k][o] || 0) + (+r.count || 0);
+  }
+  // pro Tag nur die Quelle mit den meisten Schritten → Handy und Uhr werden nicht doppelt gezählt
+  let total = 0; for (const k in days) total += Math.max(...Object.values(days[k]));
+  return Math.round(total);
+}
+async function syncSteps(interactive){
+  const hc = hcPlugin();
+  if (!hc || !ONLINE || !session || stepsBusy) { if (interactive && !session) setStepsMsg('Bitte zuerst mit Twitch anmelden.'); return; }
+  if (!interactive && !myStepsOn()) return;
+  stepsBusy = true;
+  try {
+    const av = await hc.checkAvailability();
+    if (av.availability !== 'Available') {
+      setStepsMsg(av.availability === 'NotInstalled' ? 'Health Connect ist nicht installiert. Bitte im Play Store „Health Connect“ installieren und dann nochmal tippen.' : 'Health Connect wird auf diesem Handy nicht unterstützt.');
+      if (av.availability === 'NotInstalled' && interactive) location.href = 'https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata';
+      return;
+    }
+    const perm = interactive ? await hc.requestHealthPermissions({ read: ['Steps'], write: [] }) : await hc.checkHealthPermissions({ read: ['Steps'], write: [] });
+    if (!perm.hasAllPermissions) { setStepsMsg(interactive ? 'Ohne Erlaubnis kann die App deine Schritte nicht lesen.' : ''); if (!interactive) LS.set('slush_steps_on', false); return; }
+    LS.set('slush_steps_on', true);
+    setStepsMsg('Schritte werden gelesen …');
+    const M = months(), now = new Date();
+    const steps = await readSteps(berlinMonthStart(M.y, M.m), now);
+    const { data, error } = await sb.rpc('submit_steps', { p_month: M.cur, p_steps: steps });
+    if (error) { setStepsMsg('Schritte konnten nicht gespeichert werden: ' + error.message); return; }
+    mySteps = +data || steps;
+    // in den ersten 3 Tagen eines Monats auch den Vormonat nachmelden
+    if (+dayKey.format(new Date()).slice(8, 10) <= 3) {
+      const py = M.m === 1 ? M.y - 1 : M.y, pm = M.m === 1 ? 12 : M.m - 1;
+      try { const ps = await readSteps(berlinMonthStart(py, pm), berlinMonthStart(M.y, M.m)); await sb.rpc('submit_steps', { p_month: M.prev, p_steps: ps }); } catch (e) {}
+    }
+    setStepsMsg('Aktualisiert: ' + fmtN(mySteps) + ' Schritte in diesem Monat.');
+    renderAccount(); if (cat === 'steps') { prevLoadedFor = null; loadBoard(); }
+  } catch (e) {
+    setStepsMsg('Schritte konnten nicht gelesen werden: ' + (e && e.message ? e.message : e));
+  } finally { stepsBusy = false; }
+}
+async function stepsOff(){
+  LS.set('slush_steps_on', false);
+  try { const hc = hcPlugin(); if (hc) await hc.revokeHealthPermissions(); } catch (e) {}
+  setStepsMsg('Verbindung getrennt. Deine bisherige Monatssumme bleibt in der Wertung stehen.');
+  renderAccount();
 }
 // Jede Runde wird gemeldet: Punkte zählen als Bestwert, Knochen werden im Monat addiert
 async function submit(score, bonesN){
@@ -1316,8 +1403,8 @@ async function submit(score, bonesN){
 let myRank = 0, myBones = 0, myBoneRank = 0;
 async function loadMyBest(){
   if (!ONLINE || !session) { myServerBest = 0; myBones = 0; myRank = 0; myBoneRank = 0; updRank(); return; }
-  const { data } = await sb.from('monthly_scores').select('score,bones').eq('user_id', session.user.id).eq('month', months().cur).maybeSingle();
-  myServerBest = data ? data.score : 0; myBones = data ? (data.bones || 0) : 0;
+  const { data } = await sb.from('monthly_scores').select('score,bones,steps').eq('user_id', session.user.id).eq('month', months().cur).maybeSingle();
+  myServerBest = data ? data.score : 0; myBones = data ? (data.bones || 0) : 0; mySteps = data ? (data.steps || 0) : 0;
   await loadRank();
 }
 async function loadRank(){
@@ -1339,7 +1426,8 @@ function updRank(){ $('stRank').textContent = myRank ? '#' + myRank : '–'; }
 const CROWN = '<svg viewBox="0 0 24 24"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.2" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
 const MEDAL = c => '<svg viewBox="0 0 24 24"><path fill="#3f63c9" d="M8 2h3l2 6h-3zm5 0h3l-2 6h-3z"/><circle cx="12" cy="15" r="6.5" fill="' + c + '" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/></svg>';
 const BONE_ICO = '<svg class="bn" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg>';
-let cat = 'score'; // 'score' = Punkte, 'bones' = Knochen
+const STEP_ICO = '<svg class="bn" viewBox="0 0 24 24" aria-hidden="true"><path fill="#7fe0a0" d="M8.5 2c1.9 0 3 2.2 2.6 5.2-.3 2.4-1.3 4-2.9 4-1.7 0-2.6-1.7-2.5-4.2C5.8 4.2 6.8 2 8.5 2zM6 13.2l4.6.6c.1 2.4-.6 4.6-2.6 4.4-1.6-.2-2.2-2.3-2-5zM15.5 6c1.7 0 2.7 1.8 2.5 4.6-.1 2.5-1.1 4-2.6 4-1.9 0-2.9-2.2-2.5-5.1.3-2.2 1.2-3.5 2.6-3.5zM13 16.4l4.6-.5c.3 2.6-.3 4.8-2 5-2 .3-2.7-1.9-2.6-4.5z"/></svg>';
+let cat = 'score'; // 'score' = Punkte, 'bones' = Knochen, 'steps' = IRL-Schritte
 function renderRows(olId, rows, myId, emptyText){
   const ol = $(olId); ol.textContent = '';
   if (!rows.length) { ol.appendChild(el('li', 'empty', emptyText)); return; }
@@ -1355,18 +1443,24 @@ function renderRows(olId, rows, myId, emptyText){
     }
     li.appendChild(el('span', 'who', r.name));
     const sc = el('span', 'sc', fmtN(r.score));
-    if (r.unit === 'bones') sc.insertAdjacentHTML('beforeend', BONE_ICO); else sc.appendChild(el('small', null, 'PTS'));
+    if (r.unit === 'bones') sc.insertAdjacentHTML('beforeend', BONE_ICO); else if (r.unit === 'steps') sc.insertAdjacentHTML('beforeend', STEP_ICO); else sc.appendChild(el('small', null, 'PTS'));
     li.appendChild(sc);
     ol.appendChild(li);
   });
 }
 const EMPTY = {
   score: ['Noch keine Einträge in diesem Monat – sei die oder der Erste!', 'Im letzten Monat gab es keine Einträge.'],
-  bones: ['Noch keine Knochen gesammelt in diesem Monat – leg los!', 'Im letzten Monat wurden keine Knochen gesammelt.']
+  bones: ['Noch keine Knochen gesammelt in diesem Monat – leg los!', 'Im letzten Monat wurden keine Knochen gesammelt.'],
+  steps: ['Noch niemand hat diesen Monat IRL-Schritte verbunden. In der Android-App unter Profil verbinden!', 'Im letzten Monat wurden keine IRL-Schritte gemeldet.']
 };
 function renderLocalBoard(){
   const loc = LS.get('slush_local', []);
   const fmt = x => new Date(x.d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' · ' + new Date(x.d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (cat === 'steps') {
+    $('localHead').textContent = 'IRL-Schritte gibt es nur online';
+    renderRows('top2', [], null, 'Die IRL-Schritte kommen aus Health Connect und werden nur online in der Monatswertung gezählt.');
+    return;
+  }
   if (cat === 'bones') {
     const fk = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' }), cm = months().cur.slice(0, 7);
     const total = loc.filter(x => fk.format(new Date(x.d)) === cm).reduce((a, x) => a + (x.b || 0), 0);
@@ -1379,16 +1473,18 @@ function renderLocalBoard(){
 }
 let loading = false, prevLoadedFor = null, reloadPending = false;
 async function fetchMonth(month){
-  let q = sb.from('monthly_scores').select('user_id,name,avatar_url,score,bones').eq('month', month);
+  let q = sb.from('monthly_scores').select('user_id,name,avatar_url,score,bones,steps').eq('month', month);
   q = cat === 'bones' ? q.gt('bones', 0).order('bones', { ascending: false }).order('name', { ascending: true })
-                      : q.order('score', { ascending: false }).order('updated_at', { ascending: true });
+    : cat === 'steps' ? q.gt('steps', 0).order('steps', { ascending: false }).order('name', { ascending: true })
+    : q.gt('score', 0).order('score', { ascending: false }).order('updated_at', { ascending: true });
   const { data, error } = await q.limit(10);
   if (error) throw error;
-  return (data || []).map(r => ({ user_id: r.user_id, name: r.name, avatar: r.avatar_url || '', score: cat === 'bones' ? r.bones : r.score, unit: cat }));
+  return (data || []).map(r => ({ user_id: r.user_id, name: r.name, avatar: r.avatar_url || '', score: cat === 'bones' ? r.bones : cat === 'steps' ? (r.steps || 0) : r.score, unit: cat }));
 }
 function setCat(c){
   cat = c; prevLoadedFor = null;
-  $('catScore').classList.toggle('on', c === 'score'); $('catBones').classList.toggle('on', c === 'bones');
+  $('catScore').classList.toggle('on', c === 'score'); $('catBones').classList.toggle('on', c === 'bones'); $('catSteps').classList.toggle('on', c === 'steps');
+  if (c === 'steps') syncSteps(false);
   $('lbTitle').textContent = 'TOP 10';
   loadBoard();
 }
@@ -1416,9 +1512,10 @@ async function loadBoard(){
     $('lbStatus').textContent = 'Bestenliste nicht erreichbar.';
   } finally { clearTimeout(timer); loading = false; if (reloadPending) { reloadPending = false; loadBoard(); } }
 }
-async function onSession(s){ session = s; await loadMyBest(); renderAccount(); loadBoard(); }
+async function onSession(s){ session = s; await loadMyBest(); renderAccount(); loadBoard(); if (s) syncSteps(false); }
 $('catScore').onclick = () => setCat('score');
 $('catBones').onclick = () => setCat('bones');
+$('catSteps').onclick = () => setCat('steps');
 renderMonthHeads();
 if (ONLINE) {
   sb.auth.getSession().then(({ data }) => onSession(data.session));
@@ -1484,3 +1581,8 @@ let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLe
 if ('serviceWorker' in navigator && location.protocol === 'https:' && topLevel) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+// IRL-Schritte auch beim Zurückkehren in die App aktualisieren (höchstens alle 10 Minuten)
+let lastStepSync = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - lastStepSync > 600000) { lastStepSync = Date.now(); syncSteps(false); }
+});

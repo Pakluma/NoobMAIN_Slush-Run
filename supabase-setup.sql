@@ -167,3 +167,39 @@ end $$;
 
 revoke all on function public.submit_score(uuid, integer, integer) from public, anon;
 grant execute on function public.submit_score(uuid, integer, integer) to authenticated;
+-- Version 5: IRL-Schritte (Monatssumme aus Health Connect, nur über abgesicherte Funktion)
+alter table public.monthly_scores add column if not exists steps integer not null default 0 check (steps >= 0 and steps <= 3000000);
+create index if not exists monthly_scores_steps_idx on public.monthly_scores (month, steps desc);
+
+create or replace function public.submit_steps(p_month date, p_steps integer)
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare v_now date := (now() at time zone 'Europe/Berlin')::date;
+        v_cur date := date_trunc('month', now() at time zone 'Europe/Berlin')::date;
+        v_days integer; v_name text; v_avatar text; v_steps integer;
+begin
+  if auth.uid() is null then raise exception 'Nicht angemeldet'; end if;
+  if p_steps is null or p_steps < 0 then raise exception 'Ungültige Schrittzahl'; end if;
+  if p_month = v_cur then
+    v_days := extract(day from v_now)::integer;
+  elsif p_month = (v_cur - interval '1 month')::date and v_now < v_cur + 3 then
+    -- Nachmelden des Vormonats nur in den ersten 3 Tagen des neuen Monats
+    v_days := extract(day from (v_cur - 1))::integer;
+  else
+    raise exception 'Monat nicht erlaubt';
+  end if;
+  if p_steps > v_days * 70000 then raise exception 'Schrittzahl nicht plausibel'; end if;
+  select p_name, p_avatar into v_name, v_avatar from public._twitch_profile();
+  if v_name is null then raise exception 'Nur mit Twitch-Konto möglich'; end if;
+  insert into monthly_scores (user_id, month, name, avatar_url, score, steps)
+  values (auth.uid(), p_month, v_name, v_avatar, 0, p_steps)
+  on conflict (user_id, month) do update set
+    name       = excluded.name,
+    avatar_url = excluded.avatar_url,
+    steps      = greatest(monthly_scores.steps, excluded.steps)
+  returning steps into v_steps;
+  return v_steps;
+end $$;
+
+revoke all on function public.submit_steps(date, integer) from public, anon;
+grant execute on function public.submit_steps(date, integer) to authenticated;

@@ -51,7 +51,11 @@ jobs:
           cp icons/icon-background-1024.png app/assets/icon-background.png
           cd app
           npm init -y > /dev/null
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @kiwi-health/capacitor-health-connect@0.0.43
+          # Health Connect: zusätzlich mitliefern, wie ein Eintrag entstanden ist (damit von Hand eingetragene Schritte nicht zählen)
+          SER=node_modules/@kiwi-health/capacitor-health-connect/android/src/main/java/com/ubiehealth/capacitor/healthconnect/Serializer.kt
+          sed -i 's|obj.put("dataOrigin", this.dataOrigin.packageName)|obj.put("dataOrigin", this.dataOrigin.packageName)\n        obj.put("recordingMethod", this.recordingMethod)|' "$SER"
+          grep -n "recordingMethod\", this" "$SER"
           # Die App lädt immer die aktuelle Version des Spiels von GitHub Pages.
           # So musst du die APK nur einmal verteilen – Änderungen am Spiel kommen automatisch.
           cat > capacitor.config.json <<EOF
@@ -70,6 +74,23 @@ jobs:
           # Versionsnummer = Build-Nummer → die App erkennt Updates und Android erlaubt das Drüberinstallieren
           sed -i "s/versionCode 1\b/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
+          # Health Connect braucht mindestens Android 8 (API 26)
+          sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
+          # Erlaubnis "Schritte lesen" + Pflicht-Einträge für Health Connect (Datenschutz-Hinweis)
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          perm = '    <uses-permission android:name="android.permission.health.READ_STEPS" />\n    <queries><package android:name="com.google.android.apps.healthdata" /></queries>\n'
+          s = s.replace('<application', perm + '    <application', 1)
+          rationale = '''
+                      <intent-filter>
+                          <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+                      </intent-filter>
+          '''
+          s = s.replace('</activity>', rationale + '        </activity>\n        <activity-alias android:name="ViewPermissionUsageActivity" android:exported="true" android:targetActivity=".MainActivity" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />\n                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />\n            </intent-filter>\n        </activity-alias>', 1)
+          open(p, 'w').write(s)
+          PY
+          cat android/app/src/main/AndroidManifest.xml
 
       - name: App-Symbol einsetzen
         continue-on-error: true
