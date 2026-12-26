@@ -905,18 +905,16 @@ function jump(){
   if (P.ground && !P.duck) { P.vy = 8.4; P.ground = false; P.held = true; sfx.jump(); puff(0.2, 0, 3, 1.4); }
 }
 const release = () => { P.held = false; };
-const setDuck = v => { P.duck = S.mode === 'play' ? v : false; };
+const setDuck = () => { P.duck = false; }; // Ducken gibt es nicht mehr
 
 // Eingabe
 window.addEventListener('keydown', e => {
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) { e.preventDefault(); if (!e.repeat) jump(); }
-  else if (['ArrowDown', 'KeyS'].includes(e.code)) { e.preventDefault(); setDuck(true); }
   else if (e.code === 'Enter') { e.preventDefault(); if (S.mode !== 'play') start(); }
 });
 window.addEventListener('keyup', e => {
   if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) release();
-  else if (['ArrowDown', 'KeyS'].includes(e.code)) setDuck(false);
 });
 let touchY = null, touchDucked = false;
 stage.addEventListener('pointerdown', e => {
@@ -924,10 +922,6 @@ stage.addEventListener('pointerdown', e => {
   e.preventDefault(); touchY = e.clientY; touchDucked = false;
   try { stage.setPointerCapture(e.pointerId); } catch (_) {}
   jump();
-});
-stage.addEventListener('pointermove', e => {
-  if (touchY === null || S.mode !== 'play') return;
-  if (e.clientY - touchY > 28) { touchDucked = true; setDuck(true); release(); }
 });
 const endTouch = () => { touchY = null; release(); if (touchDucked) setDuck(false); touchDucked = false; };
 stage.addEventListener('pointerup', endTouch);
@@ -941,10 +935,11 @@ function spawn(){
   const o = getObstacle(type);
   o.x = 19; o.g.position.set(o.x, o.y0, 0); o.g.rotation.y = type.startsWith('bird') ? Math.PI : rnd(-.2, .2);
   obstacles.push(o);
-  // Knochen: Bogen über Bodenhindernisse, Reihe unter mittleren Vögeln
+  // Snacks: Bogen über Bodenhindernisse und mittlere Vögel (hoch springen), Reihe unter hoch fliegenden Vögeln (einfach drunter durch)
   const r = Math.random();
   if (!type.startsWith('bird') && r < 0.35) { [[-1.0, 1.25], [0, 1.85], [1.0, 1.25]].forEach(([dx, y]) => spawnBone(o.x + dx, y)); }
-  else if (type === 'birdMid' && r < 0.6) { [-.7, 0, .7].forEach(dx => spawnBone(o.x + dx, 0.38)); }
+  else if (type === 'birdMid' && r < 0.4) { [[-1.0, 1.7], [0, 2.05], [1.0, 1.7]].forEach(([dx, y]) => spawnBone(o.x + dx, y)); }
+  else if (type === 'birdHigh' && r < 0.6) { [-.7, 0, .7].forEach(dx => spawnBone(o.x + dx, 0.45)); }
   else if (r > 0.82) { [0, .8, 1.6].forEach(dx => spawnBone(o.x + 5.5 + dx, 0.55)); }
   S.gap = S.speed * 0.85 + 4 + rnd(0, S.speed * 0.65) + o.w;
 }
@@ -1200,8 +1195,6 @@ function holdBtn(el, down, up){
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('click', e => e.stopPropagation());
 }
-holdBtn($('btnJump'), jump, release);
-holdBtn($('btnDuck'), () => { setDuck(true); release(); }, () => setDuck(false));
 showOverlay('start');
 
 /* ---------- Einstellungen & Navigation ---------- */

@@ -117,9 +117,6 @@
           text-shadow:0 1px 3px rgba(0,0,0,.5);box-shadow:0 6px 18px rgba(0,0,0,.3);backdrop-filter:blur(3px);touch-action:none}
         .tbtn svg{width:26px;height:26px}
         .tbtn.on{background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.6),rgba(255,255,255,.3))}
-        #btnDuck{left:max(14px,env(safe-area-inset-left))}
-        #btnJump{right:max(14px,env(safe-area-inset-right))}
-        body.touch #stage.playing .tbtn{display:flex}
         #stage.isfs #gameLogo{display:block}
         #gameLogo{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(36%,520px);height:22%;
           object-fit:contain;object-position:top center;pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35));display:none;z-index:2}
@@ -146,8 +143,6 @@
         <img id="gameLogo" src="game-logo.png" alt="">
         <div id="pop">+10</div>
         <div id="rotateHint">↻ Handy quer halten für mehr Sicht</div>
-        <button class="tbtn" id="btnDuck" type="button" aria-label="Ducken"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 15c2-3 5-4 8-4h3l2-2 2 1-1 2h1a2 2 0 0 1 0 4H7l-1 2H4z"/></svg>DUCKEN</button>
-        <button class="tbtn" id="btnJump" type="button" aria-label="Springen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l7 8h-4v7H9v-7H5z"/></svg>SPRINGEN</button>
         <button id="fsBtn" type="button" title="Vollbild (F)" aria-label="Vollbild"></button>
         <div id="overlay">
           <img id="ovArt" src="title.jpg" alt="NoobMAIN Slush Runner by Pakluma">
@@ -161,7 +156,7 @@
           </div>
         </div>
       </div>
-      <p class="hint">Springen: Leertaste / ↑ / Tippen (halten = höher) · Ducken: ↓ / nach unten wischen · Vollbild: F</p>
+      <p class="hint">Springen: Tippen, Leertaste oder ↑ · Länger halten = höher springen · Vollbild: F</p>
     </section>
 
     <style>
