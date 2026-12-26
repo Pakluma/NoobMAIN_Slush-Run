@@ -754,8 +754,8 @@ const rainMat = new THREE.LineBasicMaterial({ color: 0xbcd0ff, transparent: true
 const rain = new THREE.LineSegments(rainGeo, rainMat); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
 // Blitz: gezackte Linie am Himmel
 const boltMat = new THREE.LineBasicMaterial({ color: 0xf2f6ff, transparent: true, opacity: 0, fog: false });
-const bolt = new THREE.Line(new THREE.BufferGeometry(), boltMat); bolt.frustumCulled = false; scene.add(bolt);
-const bolt2 = new THREE.Line(new THREE.BufferGeometry(), boltMat); bolt2.frustumCulled = false; scene.add(bolt2);
+const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), boltMat); bolt.frustumCulled = false; bolt.visible = false; scene.add(bolt);
+const bolt2 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]), boltMat); bolt2.frustumCulled = false; bolt2.visible = false; scene.add(bolt2);
 function makeBolt(){
   // gezackter Blitz im sichtbaren Himmel über dem Wald, mit Seitenast
   const pts = [], pts2 = []; let x = camera.position.x + (Math.random() < .5 ? -1 : 1) * rnd(10, 17), y = 15; const z = rnd(-46, -36);
@@ -821,13 +821,12 @@ function weatherStep(dt){
   W.flash = Math.max(0, W.flash - dt * 3.2);
   W.boltT = Math.max(0, W.boltT - dt);
   const fl = W.flash > 0 ? W.flash * (0.6 + 0.4 * Math.abs(Math.sin(W.flash * 40))) : 0;
-  boltMat.opacity = W.boltT > 0 ? 1 : 0;
+  boltMat.opacity = 1; bolt.visible = bolt2.visible = W.boltT > 0;
   if (fl > 0) {
-    hemi.intensity += 2.2 * fl;
+    hemi.intensity += 3.0 * fl; sun.intensity += 1.5 * fl;
     skyMat.uniforms.top.value.lerp(tmpC.setHex(0xb8c4ff), 0.6 * fl); skyMat.uniforms.bot.value.lerp(tmpC.setHex(0xdfe6ff), 0.6 * fl);
   }
-  const fe = $('flash');
-  if (fl > 0.01) { fe.style.display = 'block'; fe.style.opacity = (0.28 * fl).toFixed(3); } else if (fe.style.display !== 'none') fe.style.display = 'none';
+
 }
 
 // Schmetterlinge
@@ -1770,7 +1769,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20261226144124';
+const APP_VERSION = '20261226144547';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {
