@@ -76,7 +76,7 @@ let track = LS.get('slush_music_track', null);
 if (!track) track = LS.get('slush_music', true) === false ? 'off' : 'happy';   // alte Einstellung übernehmen
 if (track !== 'off' && !TRACKS[track]) track = 'happy';
 const musicBufs = {}, musicLoads = {};
-let musicSrc = null, musicGain = null, musicTrack = null, wantMusic = false;
+let musicSrc = null, musicGain = null, musicTrack = null, wantMusic = false, inPlay = false;
 const MUS_ON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z"/></svg>';
 const MUS_OFF = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z" opacity=".45"/><path d="M3.3 2 2 3.3l18.7 18.7 1.3-1.3z"/></svg>';
 function audioCtx(){ actx = actx || new (window.AudioContext || window.webkitAudioContext)(); return actx; }
@@ -87,11 +87,12 @@ function loadTrack(k){
 async function startMusic(){
   wantMusic = true;
   if (track === 'off' || (musicSrc && musicTrack === track)) return;
+  if (!inPlay) return;
   const k = track;
   try {
     const ctx = audioCtx(); if (ctx.state === 'suspended') await ctx.resume();
     const buf = musicBufs[k] || await loadTrack(k);
-    if (track !== k || (musicSrc && musicTrack === k)) return;
+    if (track !== k || (musicSrc && musicTrack === k) || !wantMusic || !inPlay) return;
     stopMusic();
     // Anfang ohne die kleine Stille, die MP3 vorne anhängen kann → Loop exakt so lang wie komponiert
     const d = buf.getChannelData(0); let st = 0; while (st < d.length && Math.abs(d[st]) < 1e-4) st++;
@@ -104,10 +105,11 @@ async function startMusic(){
 function stopMusic(){
   if (!musicSrc) return;
   const src = musicSrc, g = musicGain, t = actx.currentTime; musicSrc = null; musicTrack = null;
-  try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.8); src.stop(t + 0.85); } catch (e) {}
+  try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 1.2); src.stop(t + 1.25); } catch (e) {}
 }
 function setTrack(k){
   track = k; LS.set('slush_music_track', k);
+  wantMusic = inPlay;
   $('musicBtn').innerHTML = k === 'off' ? MUS_OFF : MUS_ON; $('musicBtn').classList.toggle('off', k === 'off');
   document.querySelectorAll('[data-track]').forEach(b => { const on = b.dataset.track === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   if (k === 'off') stopMusic(); else if (wantMusic) startMusic();
@@ -120,13 +122,11 @@ function toggleMusicMenu(open){
   if (o) { const r = $('musicBtn').getBoundingClientRect(); musicMenu.style.top = (r.bottom + window.scrollY + 8) + 'px'; musicMenu.style.right = Math.max(8, document.documentElement.clientWidth - r.right) + 'px'; }
 }
 $('musicBtn').onclick = e => { e.stopPropagation(); toggleMusicMenu(); };
-document.querySelectorAll('[data-track]').forEach(b => b.onclick = e => { e.stopPropagation(); wantMusic = true; setTrack(b.dataset.track); if (b.closest('#musicMenu')) toggleMusicMenu(false); });
+document.querySelectorAll('[data-track]').forEach(b => b.onclick = e => { e.stopPropagation(); setTrack(b.dataset.track); if (b.closest('#musicMenu')) toggleMusicMenu(false); });
 document.addEventListener('pointerdown', e => { if (!musicMenu.hidden && !e.target.closest('#musicMenu, #musicBtn')) toggleMusicMenu(false); });
 setTrack(track);
 window.__music = () => ({ track, playing: musicTrack, loop: musicSrc ? [musicSrc.loopStart, musicSrc.loopEnd] : null });
-// Browser erlauben Ton erst nach der ersten Berührung → Musik startet beim ersten Tippen oder Tastendruck
-const firstTouch = () => { startMusic(); };
-['pointerdown', 'keydown', 'touchend'].forEach(ev => window.addEventListener(ev, firstTouch, { passive: true }));
+// Die Musik läuft nur während einer Runde: Start bei SPIELEN, sanftes Ausblenden beim Aufprall
 // im Hintergrund (App minimiert, Tab gewechselt) pausieren
 document.addEventListener('visibilitychange', () => {
   if (!actx) return;
@@ -962,6 +962,7 @@ function start(){
   if (S.mode === 'play') return;
   if (S.mode === 'over' && performance.now() - S.overAt < 450) return;
   reset(); S.mode = 'play'; stage.classList.remove('atstart'); stage.classList.add('playing');
+  inPlay = true; startMusic();
   $('overlay').classList.add('hide'); $('hud').classList.remove('hide');
   if (actx && actx.state === 'suspended') actx.resume();
   currentRun = null;
@@ -1240,6 +1241,7 @@ function showOverlay(kind, newRec){
 }
 function gameOver(){
   S.mode = 'over'; S.overAt = performance.now(); P.dead = true; S.shake = 1; sfx.hit();
+  inPlay = false; wantMusic = false; stopMusic();
   P.duck = false; stage.classList.remove('playing');
   if (navigator.vibrate) { try { navigator.vibrate(80); } catch (_) {} }
   const newRec = S.score > best;
@@ -1638,6 +1640,21 @@ if (IS_APP) {
    App (PWA)
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
+// Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
+const APP_VERSION = '20261226142716';
+async function checkVersion(){
+  if (location.protocol !== 'https:' || S.mode === 'play') return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const v = (await r.json()).v;
+    if (v && v !== APP_VERSION && sessionStorage.getItem('slush_reloaded') !== v) {
+      sessionStorage.setItem('slush_reloaded', v);
+      location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+    }
+  } catch (e) {}
+}
+setTimeout(checkVersion, 1500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' && topLevel) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
