@@ -40,7 +40,7 @@ let actx = null;
 function beep(freq, dur, type = 'square', vol = 0.05, slide = 0){
   if (muted) return;
   try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx();
     const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
     o.type = type; o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
@@ -65,6 +65,56 @@ $('muteBtn').onclick = () => setMuted(!muted);
 $('sndOn').onclick = () => setMuted(false);
 $('sndOff').onclick = () => setMuted(true);
 setMuted(muted);
+
+/* ---------- Hintergrundmusik: ruhiger, nahtloser Loop (eigene Komposition) ---------- */
+const MUSIC_LEN = 1706667 / 32000;   // exakte Länge eines Durchlaufs in Sekunden
+const MUSIC_VOL = 0.32;              // bewusst leise
+let musicOn = LS.get('slush_music', true) !== false;
+let musicBuf = null, musicSrc = null, musicGain = null, musicLoading = null;
+const MUS_ON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z"/></svg>';
+const MUS_OFF = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z" opacity=".45"/><path d="M3.3 2 2 3.3l18.7 18.7 1.3-1.3z"/></svg>';
+function audioCtx(){ actx = actx || new (window.AudioContext || window.webkitAudioContext)(); return actx; }
+async function startMusic(){
+  if (!musicOn || musicSrc) return;
+  try {
+    const ctx = audioCtx(); if (ctx.state === 'suspended') await ctx.resume();
+    if (!musicBuf) {
+      musicLoading = musicLoading || fetch('music.mp3').then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b));
+      musicBuf = await musicLoading;
+    }
+    if (!musicOn || musicSrc) return;
+    // Anfang ohne die kleine Stille, die MP3 vorne anhängt → Loop exakt so lang wie komponiert
+    const d = musicBuf.getChannelData(0); let st = 0; while (st < d.length && Math.abs(d[st]) < 1e-4) st++;
+    const ls = st / musicBuf.sampleRate, le = Math.min(musicBuf.duration, ls + MUSIC_LEN);
+    musicGain = ctx.createGain(); musicGain.gain.setValueAtTime(0, ctx.currentTime); musicGain.gain.linearRampToValueAtTime(MUSIC_VOL, ctx.currentTime + 2.5);
+    musicSrc = ctx.createBufferSource(); musicSrc.buffer = musicBuf; musicSrc.loop = true; musicSrc.loopStart = ls; musicSrc.loopEnd = le;
+    musicSrc.connect(musicGain).connect(ctx.destination); musicSrc.start(0, ls);
+  } catch (e) { musicSrc = null; }
+}
+function stopMusic(){
+  if (!musicSrc) return;
+  const src = musicSrc, g = musicGain, t = actx.currentTime; musicSrc = null;
+  try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.8); src.stop(t + 0.85); } catch (e) {}
+}
+function setMusic(v){
+  musicOn = v; LS.set('slush_music', v);
+  $('musicBtn').innerHTML = v ? MUS_ON : MUS_OFF; $('musicBtn').classList.toggle('off', !v);
+  $('musOn').classList.toggle('on', v); $('musOff').classList.toggle('on', !v);
+  if (v) startMusic(); else stopMusic();
+}
+$('musicBtn').onclick = () => setMusic(!musicOn);
+window.__music = () => ({ on: musicOn, playing: !!musicSrc, dur: musicBuf ? musicBuf.duration : 0, loop: musicSrc ? [musicSrc.loopStart, musicSrc.loopEnd] : null });
+$('musOn').onclick = () => setMusic(true);
+$('musOff').onclick = () => setMusic(false);
+$('musicBtn').innerHTML = musicOn ? MUS_ON : MUS_OFF; $('musOn').classList.toggle('on', musicOn); $('musOff').classList.toggle('on', !musicOn);
+// Browser erlauben Ton erst nach der ersten Berührung → Musik startet beim ersten Tippen oder Tastendruck
+const firstTouch = () => { startMusic(); };
+['pointerdown', 'keydown', 'touchend'].forEach(ev => window.addEventListener(ev, firstTouch, { passive: true }));
+// im Hintergrund (App minimiert, Tab gewechselt) pausieren
+document.addEventListener('visibilitychange', () => {
+  if (!actx) return;
+  if (document.hidden) actx.suspend().catch(() => {}); else actx.resume().catch(() => {});
+});
 
 /* ============================================================
    3D-Grundgerüst
