@@ -875,11 +875,13 @@ function makeObstacle(type){
     w = 1.0; h = .78;
   } else if (type === 'log') {
     const bark = toon(0x7a4c27);
-    g.add(mesh(G.cyl(.27, .27, 1.3, 14), bark, { p: [0, .27, 0], r: [0, 0, Math.PI / 2], out: 1.05 }));
-    for (const x of [.66, -.66]) g.add(mesh(G.cyl(.23, .23, .02, 14), toon(0xe2b77a), { p: [x, .27, 0], r: [0, 0, Math.PI / 2] }));
-    g.add(mesh(G.sph(.08, 10, 6), toon(0xe84a3a), { p: [.2, .55, .1], s: [1, .5, 1] }));
-    g.add(mesh(G.cyl(.025, .03, .07), toon(0xfff3dc), { p: [.2, .5, .1] }));
-    w = 1.32; h = .56;
+    // liegt QUER über dem Weg – Slush springt darüber wie über einen echten Baumstamm
+    g.add(mesh(G.cyl(.32, .34, 1.6, 16), bark, { p: [0, .33, 0], r: [Math.PI / 2, 0, 0], out: 1.05 }));
+    for (const z of [.81, -.81]) g.add(mesh(G.cyl(.28, .28, .02, 16), toon(0xe2b77a), { p: [0, .33, z], r: [Math.PI / 2, 0, 0] }));
+    g.add(mesh(G.cyl(.06, .08, .3, 7), bark, { p: [.05, .62, -.3], r: [0, 0, .5], out: 1.08 }));
+    g.add(mesh(G.sph(.09, 10, 6), toon(0xe84a3a), { p: [0, .66, .25], s: [1, .5, 1] }));
+    g.add(mesh(G.cyl(.025, .03, .08), toon(0xfff3dc), { p: [0, .61, .25] }));
+    w = .62; h = .66;
   } else if (type === 'bin') {
     const c = toon(0x3e8a5c), d = toon(0x2d6a45);
     g.add(mesh(G.cyl(.25, .21, .85, 16), c, { p: [0, .425, 0], out: 1.05 }));
@@ -887,9 +889,29 @@ function makeObstacle(type){
     for (let i = 0; i < 3; i++) g.add(mesh(G.cyl(.255, .235, .03, 16), d, { p: [0, .2 + i * .25, 0] }));
     w = .56; h = .92;
   } else if (type === 'fence') {
-    for (const x of [-.65, .65]) g.add(mesh(G.box(.13, .82, .13), WOOD_D, { p: [x, .41, 0], out: 1.06 }));
-    for (const y of [.35, .66]) g.add(mesh(G.box(1.45, .11, .07), WOOD, { p: [0, y, 0.1], out: 1.05 }));
-    w = 1.45; h = .82;
+    // steht QUER über dem Weg – Slush springt darüber wie über einen echten Zaun
+    for (const z of [-.75, 0, .75]) g.add(mesh(G.box(.14, .92, .14), WOOD_D, { p: [0, .46, z], out: 1.06 }));
+    for (const y of [.36, .72]) g.add(mesh(G.box(.08, .12, 1.7), WOOD, { p: [.1, y, 0], out: 1.05 }));
+    w = .34; h = .92;
+  } else if (type === 'hurdle') {
+    // Hunde-Agility-Hürde: rot-weiß gestreifte Stange zwischen zwei Pfosten
+    const Wt = toon(0xffffff), Rd = toon(0xe23b3b), Bl = toon(0x3a6fd8);
+    for (const z of [-.75, .75]) { g.add(mesh(G.box(.1, 1.0, .1), Bl, { p: [0, .5, z], out: 1.07 })); g.add(mesh(G.box(.3, .05, .3), Bl, { p: [0, .025, z], out: 1.06 })); }
+    for (let i = 0; i < 6; i++) g.add(mesh(G.cyl(.045, .045, .25, 10), i % 2 ? Wt : Rd, { p: [0, .76, -.625 + i * .25], r: [Math.PI / 2, 0, 0], out: 1.12 }));
+    w = .28; h = .8;
+  } else if (type === 'cone') {
+    const O = toon(0xff7a1a), Wt = toon(0xffffff);
+    g.add(mesh(G.box(.5, .05, .5), O, { p: [0, .025, 0], out: 1.06 }));
+    g.add(mesh(new THREE.ConeGeometry(.2, .7, 16), O, { p: [0, .4, 0], out: 1.05 }));
+    g.add(mesh(G.cyl(.125, .145, .1, 16), Wt, { p: [0, .45, 0] }));
+    w = .46; h = .74;
+  } else if (type === 'planter') {
+    // Blumenkasten quer über dem Weg
+    g.add(mesh(G.box(.6, .5, 1.5), WOOD, { p: [0, .25, 0], out: 1.04 }));
+    for (const y of [.12, .38]) g.add(mesh(G.box(.62, .03, 1.52), WOOD_D, { p: [0, y, 0] }));
+    g.add(mesh(G.box(.5, .06, 1.4), toon(0x5a3a22), { p: [0, .5, 0] }));
+    for (let i = 0; i < 9; i++) { const z = -.6 + i * .15; g.add(mesh(G.sph(.12, 8, 6), toon(0x3f9a2a), { p: [rnd(-.12, .12), .58, z], out: 1.08, outMat: OUT_G })); g.add(mesh(flowerGeo, toon([0xff7aa8, 0xffe14d, 0xffffff, 0xc58cff][i % 4]), { p: [rnd(-.15, .15), .7, z], s: 1.3, shadow: false })); }
+    w = .66; h = .76;
   } else if (type.startsWith('bird')) {
     const B = toon(0x3d7fd8), Wh = toon(0xffffff);
     g.add(mesh(G.sph(.2, 14, 10), B, { s: [1.35, .9, .9], out: 1.06 }));
@@ -996,12 +1018,13 @@ stage.addEventListener('pointerup', endTouch);
 stage.addEventListener('pointercancel', endTouch);
 
 function spawn(){
-  const sc = S.score, types = ['hydrant', 'bush', 'log', 'hydrant', 'bin'];
-  if (sc > 150) types.push('fence', 'bush');
+  const sc = S.score, types = ['hydrant', 'bush', 'log', 'hydrant', 'bin', 'cone'];
+  if (sc > 120) types.push('hurdle', 'planter');
+  if (sc > 150) types.push('fence', 'bush', 'log');
   if (sc > 230) types.push('birdMid', 'birdLow', 'birdHigh', 'birdMid');
   const type = types[Math.floor(Math.random() * types.length)];
   const o = getObstacle(type);
-  o.x = 19; o.g.position.set(o.x, o.y0, 0); o.g.rotation.y = type.startsWith('bird') ? Math.PI : rnd(-.2, .2);
+  o.x = 19; o.g.position.set(o.x, o.y0, 0); o.g.rotation.y = type.startsWith('bird') ? Math.PI : ['hydrant', 'bin', 'bush', 'cone'].includes(type) ? rnd(-.4, .4) : 0;   // Zaun, Stamm, Hürde, Kasten stehen exakt quer
   obstacles.push(o);
   // Snacks: Bogen über Bodenhindernisse und mittlere Vögel (hoch springen), Reihe unter hoch fliegenden Vögeln (einfach drunter durch)
   const r = Math.random();
@@ -1641,7 +1664,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20261226142716';
+const APP_VERSION = '20261226143039';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {

@@ -87,7 +87,7 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 - Tag & Nacht: Alle 1000 Punkte wechseln Tag und Nacht. Sonne bzw. Mond wandern von links nach rechts über den Himmel –
   daran sieht man, wie weit es bis zum nächsten Wechsel ist. Morgen- und Abendrot, nachts Sterne und leuchtende Laternen.
 - Das Tempo steigt langsam an und nähert sich einer Höchstgeschwindigkeit – schwerer, aber nie unfair.
-- Hindernisse: Hydranten, Büsche, Baumstämme, Mülleimer, Holzzäune und Vögel in drei Höhen
+- Hindernisse: Hydranten, Büsche, Pylonen, quer liegende Baumstämme, quer stehende Holzzäune, Agility-Hürden, Blumenkästen und Vögel in drei Höhen
   (unten: springen, Mitte: lange gedrückt halten für einen hohen Sprung, oben: einfach drunter durchlaufen).
 
 ## Gut zu wissen
