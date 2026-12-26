@@ -693,6 +693,8 @@ function setLampLight(k){
   lampMat.emissive.setHex(0x6b5a10).lerp(tmpC.setHex(0xffd27a), k);
   glowMat.opacity = k; poolMat.opacity = 0.85 * k; beamMat.opacity = 0.14 * k;
 }
+const W = { rain: 0, storm: 0, lastNight: 0, flash: 0, next: 6, boltT: 0 };
+const STORM_TOP = new THREE.Color(0x141826), STORM_BOT = new THREE.Color(0x2c3346);
 function updateCycle(){
   const blk = Math.floor(S.score / 1000), night = blk % 2 === 1;
   if (blk !== cyc.blk) { if (S.mode === 'play' && blk > cyc.blk) showPop(night ? 'Gute Nacht! 🌙' : 'Guten Morgen! ☀️'); cyc.blk = blk; }
@@ -708,16 +710,25 @@ function updateCycle(){
   body.material.opacity = sm(0.15, 0.35, h);
   stars.position.set(0, 0, -D * 1.05); stars.scale.set(halfW * 1.05, halfH, 1);
   starMat.opacity = night ? 0.25 + 0.75 * lit : 0;
+  // Wetter: 1. Nacht ruhig, 2. Nacht leichter Regen, ab der 3. Nacht Sturm mit Blitzen
+  const nightNo = night ? (blk + 1) / 2 : 0, ramp = sm(0.06, 0.2, u) * (1 - sm(0.84, 0.94, u));
+  W.rain = nightNo >= 3 ? ramp : nightNo === 2 ? 0.45 * ramp : 0;
+  W.storm = nightNo >= 3 ? ramp : 0;
+  if (nightNo !== W.lastNight) { if (S.mode === 'play' && nightNo === 2) setTimeout(() => showPop('Es fängt an zu regnen … 🌧️'), 2200); if (S.mode === 'play' && nightNo >= 3) setTimeout(() => showPop('Ein Sturm zieht auf! ⛈️'), 2200); W.lastNight = nightNo; }
   // Himmel & Licht
   const tgt = night ? NIGHT : SKY;
-  skyMat.uniforms.top.value.copy(SUNSET.top).lerp(tgt.top, lit);
-  skyMat.uniforms.bot.value.copy(SUNSET.bot).lerp(tgt.bot, lit);
+  skyMat.uniforms.top.value.copy(SUNSET.top).lerp(tgt.top, lit).lerp(STORM_TOP, 0.55 * W.storm + 0.2 * W.rain);
+  skyMat.uniforms.bot.value.copy(SUNSET.bot).lerp(tgt.bot, lit).lerp(STORM_BOT, 0.5 * W.storm + 0.25 * W.rain);
   scene.fog.color.copy(skyMat.uniforms.bot.value);
+  scene.fog.near = 34 - 16 * W.rain; scene.fog.far = 120 - 62 * W.rain;
+  starMat.opacity *= 1 - 0.92 * Math.min(1, W.rain * 1.6);
+  body.material.opacity *= 1 - 0.75 * Math.min(1, W.rain * 1.6);
   sun.position.set(-10 + 20 * u, 6 + 9 * h, 10);
   if (night) {
     sun.color.setHex(0xffb070).lerp(tmpC.setHex(0x8ea4ff), lit); sun.intensity = 1.3 - 0.6 * lit;
     hemi.color.setHex(0xe2f4ff).lerp(tmpC.setHex(0x6b7ad0), lit); hemi.intensity = 1.0 - 0.42 * lit;
-    cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0x6f76ad), lit);
+    cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0x6f76ad), lit).lerp(tmpC.setHex(0x3a3f55), W.storm * 0.8);
+    hemi.intensity *= 1 - 0.22 * W.rain;
     setLampLight(1);
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(0.74, 0.8, 1.0), lit);
   } else {
@@ -729,6 +740,90 @@ function updateCycle(){
     setLampLight(Math.max(dusk, dawn));
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(1, 1, 1), lit);
   }
+}
+
+// Regen: viele kurze Striche, die mit der Kamera mitwandern
+const RAIN_N = 1400;
+const rainPos = new Float32Array(RAIN_N * 6), rainSeed = new Float32Array(RAIN_N * 3);
+for (let i = 0; i < RAIN_N; i++) { rainSeed[i * 3] = Math.random() * 30 - 12; rainSeed[i * 3 + 1] = Math.random() * 10; rainSeed[i * 3 + 2] = Math.random() * 12 - 7; }
+const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.LineBasicMaterial({ color: 0xbcd0ff, transparent: true, opacity: 0, depthWrite: false, fog: false });
+const rain = new THREE.LineSegments(rainGeo, rainMat); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+// Blitz: gezackte Linie am Himmel
+const boltMat = new THREE.LineBasicMaterial({ color: 0xf2f6ff, transparent: true, opacity: 0, fog: false });
+const bolt = new THREE.Line(new THREE.BufferGeometry(), boltMat); bolt.frustumCulled = false; scene.add(bolt);
+const bolt2 = new THREE.Line(new THREE.BufferGeometry(), boltMat); bolt2.frustumCulled = false; scene.add(bolt2);
+function makeBolt(){
+  // gezackter Blitz im sichtbaren Himmel über dem Wald, mit Seitenast
+  const pts = [], pts2 = []; let x = camera.position.x + (Math.random() < .5 ? -1 : 1) * rnd(10, 17), y = 15; const z = rnd(-46, -36);
+  while (y > 4) { pts.push(new THREE.Vector3(x, y, z)); pts2.push(new THREE.Vector3(x + 0.12, y, z)); x += rnd(-1.6, 1.6); y -= rnd(0.8, 2); }
+  bolt.geometry.setFromPoints(pts);
+  const k = Math.floor(pts.length / 2), br = [pts[k].clone()]; let bx = pts[k].x, by = pts[k].y;
+  for (let i = 0; i < 4; i++) { bx += rnd(0.6, 1.6) * (Math.random() < .5 ? -1 : 1); by -= rnd(0.7, 1.4); br.push(new THREE.Vector3(bx, by, z)); }
+  bolt2.geometry.setFromPoints(pts2.concat([pts2[pts2.length - 1]]).slice(0, pts2.length).concat([]));
+  bolt2.geometry.setFromPoints(br.length > 1 ? br : pts2);
+}
+// Regen-Rauschen und Donner (zählen zu den Soundeffekten)
+let rainSnd = null;
+function noiseBuf(sec){ const c = audioCtx(), b = c.createBuffer(1, c.sampleRate * sec, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+function rainSound(level){
+  if (!actx || (!rainSnd && level < 0.01)) return;
+  try {
+    if (!rainSnd) {
+      const src = actx.createBufferSource(); src.buffer = noiseBuf(2); src.loop = true;
+      const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.6;
+      const g = actx.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(actx.destination); src.start();
+      rainSnd = { src, g };
+    }
+    rainSnd.g.gain.setTargetAtTime(level, actx.currentTime, 0.4);
+  } catch (e) {}
+}
+function thunder(){
+  if (muted || !actx) return;
+  try {
+    const src = actx.createBufferSource(); src.buffer = noiseBuf(3);
+    const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180;
+    const g = actx.createGain(), t = actx.currentTime;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + 2.8);
+    src.connect(f).connect(g).connect(actx.destination); src.start(t); src.stop(t + 3);
+  } catch (e) {}
+}
+function weatherStep(dt){
+  const amt = W.rain, n = Math.floor(RAIN_N * amt * (gfxLow ? 0.5 : 1));
+  rain.visible = n > 0;
+  if (n > 0) {
+    const cx = camera.position.x, vy = 17 + 6 * W.storm, vx = -(2 + 7 * W.storm), len = 0.32 + 0.3 * W.storm;
+    const lx = vx / vy * len;
+    for (let i = 0; i < n; i++) {
+      let y = rainSeed[i * 3 + 1] - vy * dt; let x = rainSeed[i * 3] + (vx + S.speed * (S.mode === 'play' ? -0.15 : 0)) * dt;
+      if (y < 0) { y += 10; x = Math.random() * 30 - 12; }
+      if (x < -14) x += 30;
+      rainSeed[i * 3] = x; rainSeed[i * 3 + 1] = y;
+      const o = i * 6, wx = cx + x, z = rainSeed[i * 3 + 2];
+      rainPos[o] = wx; rainPos[o + 1] = y; rainPos[o + 2] = z;
+      rainPos[o + 3] = wx - lx; rainPos[o + 4] = y + len; rainPos[o + 5] = z;
+    }
+    rainGeo.setDrawRange(0, n * 2); rainGeo.attributes.position.needsUpdate = true;
+    rainMat.opacity = 0.28 + 0.27 * W.storm;
+  }
+  rainSound(S.mode === 'play' && !muted ? 0.035 * amt + 0.03 * W.storm : 0);
+  // Blitze nur im Sturm
+  if (W.storm > 0.4 && S.mode === 'play') {
+    W.next -= dt;
+    if (W.next <= 0) {
+      W.next = rnd(4, 9); W.flash = 1; W.boltT = 0.22; makeBolt();
+      setTimeout(thunder, rnd(350, 1400));
+    }
+  }
+  W.flash = Math.max(0, W.flash - dt * 3.2);
+  W.boltT = Math.max(0, W.boltT - dt);
+  const fl = W.flash > 0 ? W.flash * (0.6 + 0.4 * Math.abs(Math.sin(W.flash * 40))) : 0;
+  boltMat.opacity = W.boltT > 0 ? 1 : 0;
+  if (fl > 0) {
+    hemi.intensity += 2.2 * fl;
+    skyMat.uniforms.top.value.lerp(tmpC.setHex(0xb8c4ff), 0.6 * fl); skyMat.uniforms.bot.value.lerp(tmpC.setHex(0xdfe6ff), 0.6 * fl);
+  }
+  $('flash').style.opacity = (0.32 * fl).toFixed(3);
 }
 
 // Schmetterlinge
@@ -972,7 +1067,7 @@ function puff(x, y, n = 1, power = 1){
    ============================================================ */
 const S = { mode: 'start', dist: 0, score: 0, bonus: 0, bones: 0, speed: 8, gap: 8, lastMile: 0, overAt: 0, dusk: 0, shake: 0, flash: 0 };
 const P = { y: 0, vy: 0, ground: true, held: false, duck: false, dead: false };
-window.__S = S; window.__R = renderer; window.__P = P; window.__cam = camera; window.__dbg = { obstacles, bones, spawnBone, getObstacle, dog };
+window.__S = S; window.__R = renderer; window.__P = P; window.__cam = camera; window.__dbg = { obstacles, bones, spawnBone, getObstacle, dog, W, bolt };
 
 function reset(){
   Object.assign(S, { dist: 0, score: 0, bonus: 0, bones: 0, speed: 8, gap: 9, lastMile: 0, dusk: 0, shake: 0, flash: 0 });
@@ -1126,8 +1221,9 @@ function update(dt){
   else if (P.duck) pose = 'duck';
   dog.root.position.y = P.y;
   animateDog(dt, pose, S.speed);
-  // Tag & Nacht
+  // Tag & Nacht, Wetter
   updateCycle();
+  weatherStep(dt);
   // Kamera (leicht nachziehen + Wackeln beim Aufprall)
   S.shake = Math.max(0, S.shake - dt * 2.5);
   const sx = (Math.random() - .5) * S.shake * 0.35, sy = (Math.random() - .5) * S.shake * 0.35;
@@ -1664,7 +1760,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20261226143039';
+const APP_VERSION = '20261226143557';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {
