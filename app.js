@@ -66,47 +66,64 @@ $('sndOn').onclick = () => setMuted(false);
 $('sndOff').onclick = () => setMuted(true);
 setMuted(muted);
 
-/* ---------- Hintergrundmusik: ruhiger, nahtloser Loop (eigene Komposition) ---------- */
-const MUSIC_LEN = 1706667 / 32000;   // exakte Länge eines Durchlaufs in Sekunden
-const MUSIC_VOL = 0.32;              // bewusst leise
-let musicOn = LS.get('slush_music', true) !== false;
-let musicBuf = null, musicSrc = null, musicGain = null, musicLoading = null;
+/* ---------- Hintergrundmusik: drei nahtlose Loops (eigene Kompositionen) ---------- */
+const TRACKS = {
+  happy: { file: 'music-happy.mp3', len: 1181538 / 32000, name: 'Fröhlich', vol: 0.30 },
+  edm:   { file: 'music-edm.mp3',   len: 990968 / 32000,  name: 'EDM',      vol: 0.26 },
+  dark:  { file: 'music-dark.mp3',  len: 960000 / 32000,  name: 'Düster',   vol: 0.34 }
+};
+let track = LS.get('slush_music_track', null);
+if (!track) track = LS.get('slush_music', true) === false ? 'off' : 'happy';   // alte Einstellung übernehmen
+if (track !== 'off' && !TRACKS[track]) track = 'happy';
+const musicBufs = {}, musicLoads = {};
+let musicSrc = null, musicGain = null, musicTrack = null, wantMusic = false;
 const MUS_ON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z"/></svg>';
 const MUS_OFF = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z" opacity=".45"/><path d="M3.3 2 2 3.3l18.7 18.7 1.3-1.3z"/></svg>';
 function audioCtx(){ actx = actx || new (window.AudioContext || window.webkitAudioContext)(); return actx; }
+function loadTrack(k){
+  const ctx = audioCtx();
+  return musicLoads[k] = musicLoads[k] || fetch(TRACKS[k].file).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(buf => (musicBufs[k] = buf));
+}
 async function startMusic(){
-  if (!musicOn || musicSrc) return;
+  wantMusic = true;
+  if (track === 'off' || (musicSrc && musicTrack === track)) return;
+  const k = track;
   try {
     const ctx = audioCtx(); if (ctx.state === 'suspended') await ctx.resume();
-    if (!musicBuf) {
-      musicLoading = musicLoading || fetch('music.mp3').then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b));
-      musicBuf = await musicLoading;
-    }
-    if (!musicOn || musicSrc) return;
-    // Anfang ohne die kleine Stille, die MP3 vorne anhängt → Loop exakt so lang wie komponiert
-    const d = musicBuf.getChannelData(0); let st = 0; while (st < d.length && Math.abs(d[st]) < 1e-4) st++;
-    const ls = st / musicBuf.sampleRate, le = Math.min(musicBuf.duration, ls + MUSIC_LEN);
-    musicGain = ctx.createGain(); musicGain.gain.setValueAtTime(0, ctx.currentTime); musicGain.gain.linearRampToValueAtTime(MUSIC_VOL, ctx.currentTime + 2.5);
-    musicSrc = ctx.createBufferSource(); musicSrc.buffer = musicBuf; musicSrc.loop = true; musicSrc.loopStart = ls; musicSrc.loopEnd = le;
-    musicSrc.connect(musicGain).connect(ctx.destination); musicSrc.start(0, ls);
-  } catch (e) { musicSrc = null; }
+    const buf = musicBufs[k] || await loadTrack(k);
+    if (track !== k || (musicSrc && musicTrack === k)) return;
+    stopMusic();
+    // Anfang ohne die kleine Stille, die MP3 vorne anhängen kann → Loop exakt so lang wie komponiert
+    const d = buf.getChannelData(0); let st = 0; while (st < d.length && Math.abs(d[st]) < 1e-4) st++;
+    const ls = st / buf.sampleRate, le = Math.min(buf.duration, ls + TRACKS[k].len);
+    musicGain = ctx.createGain(); musicGain.gain.setValueAtTime(0, ctx.currentTime); musicGain.gain.linearRampToValueAtTime(TRACKS[k].vol, ctx.currentTime + 2);
+    musicSrc = ctx.createBufferSource(); musicSrc.buffer = buf; musicSrc.loop = true; musicSrc.loopStart = ls; musicSrc.loopEnd = le;
+    musicSrc.connect(musicGain).connect(ctx.destination); musicSrc.start(0, ls); musicTrack = k;
+  } catch (e) { musicSrc = null; musicTrack = null; }
 }
 function stopMusic(){
   if (!musicSrc) return;
-  const src = musicSrc, g = musicGain, t = actx.currentTime; musicSrc = null;
+  const src = musicSrc, g = musicGain, t = actx.currentTime; musicSrc = null; musicTrack = null;
   try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.8); src.stop(t + 0.85); } catch (e) {}
 }
-function setMusic(v){
-  musicOn = v; LS.set('slush_music', v);
-  $('musicBtn').innerHTML = v ? MUS_ON : MUS_OFF; $('musicBtn').classList.toggle('off', !v);
-  $('musOn').classList.toggle('on', v); $('musOff').classList.toggle('on', !v);
-  if (v) startMusic(); else stopMusic();
+function setTrack(k){
+  track = k; LS.set('slush_music_track', k);
+  $('musicBtn').innerHTML = k === 'off' ? MUS_OFF : MUS_ON; $('musicBtn').classList.toggle('off', k === 'off');
+  document.querySelectorAll('[data-track]').forEach(b => { const on = b.dataset.track === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  if (k === 'off') stopMusic(); else if (wantMusic) startMusic();
 }
-$('musicBtn').onclick = () => setMusic(!musicOn);
-window.__music = () => ({ on: musicOn, playing: !!musicSrc, dur: musicBuf ? musicBuf.duration : 0, loop: musicSrc ? [musicSrc.loopStart, musicSrc.loopEnd] : null });
-$('musOn').onclick = () => setMusic(true);
-$('musOff').onclick = () => setMusic(false);
-$('musicBtn').innerHTML = musicOn ? MUS_ON : MUS_OFF; $('musOn').classList.toggle('on', musicOn); $('musOff').classList.toggle('on', !musicOn);
+// Musik-Knopf öffnet ein kleines Menü: Aus · Fröhlich · EDM · Düster
+const musicMenu = $('musicMenu');
+function toggleMusicMenu(open){
+  const o = open === undefined ? musicMenu.hidden : open;
+  musicMenu.hidden = !o; $('musicBtn').setAttribute('aria-expanded', o);
+  if (o) { const r = $('musicBtn').getBoundingClientRect(); musicMenu.style.top = (r.bottom + window.scrollY + 8) + 'px'; musicMenu.style.right = Math.max(8, document.documentElement.clientWidth - r.right) + 'px'; }
+}
+$('musicBtn').onclick = e => { e.stopPropagation(); toggleMusicMenu(); };
+document.querySelectorAll('[data-track]').forEach(b => b.onclick = e => { e.stopPropagation(); wantMusic = true; setTrack(b.dataset.track); if (b.closest('#musicMenu')) toggleMusicMenu(false); });
+document.addEventListener('pointerdown', e => { if (!musicMenu.hidden && !e.target.closest('#musicMenu, #musicBtn')) toggleMusicMenu(false); });
+setTrack(track);
+window.__music = () => ({ track, playing: musicTrack, loop: musicSrc ? [musicSrc.loopStart, musicSrc.loopEnd] : null });
 // Browser erlauben Ton erst nach der ersten Berührung → Musik startet beim ersten Tippen oder Tastendruck
 const firstTouch = () => { startMusic(); };
 ['pointerdown', 'keydown', 'touchend'].forEach(ev => window.addEventListener(ev, firstTouch, { passive: true }));

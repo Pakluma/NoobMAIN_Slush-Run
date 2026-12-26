@@ -82,6 +82,7 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
   Am Handy dreht sich das Bild dabei, wenn möglich, automatisch ins Querformat.
 
 - Springen: Leertaste / ↑ / W / Tippen (gedrückt halten = höher springen)
+- Musik: Noten-Knopf oben → Fröhlich, EDM, Düster oder Aus (eigene Kompositionen, nahtlose Loops). Lautsprecher-Knopf = Soundeffekte.
 - Goldene Snacks einsammeln: je +10 Punkte. Sie hängen oft im Bogen über Hindernissen oder unter Vögeln.
 - Tag & Nacht: Alle 1000 Punkte wechseln Tag und Nacht. Sonne bzw. Mond wandern von links nach rechts über den Himmel –
   daran sieht man, wie weit es bis zum nächsten Wechsel ist. Morgen- und Abendrot, nachts Sterne und leuchtende Laternen.

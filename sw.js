@@ -1,6 +1,6 @@
 // NoobMAIN Slush Runner – Offline-Unterstützung
-const CACHE = 'slush-runner-v23';
-const SHELL = ['./', 'index.html', 'app.js', 'config.js', 'manifest.json', 'title.jpg', 'logo.jpg', 'game-logo.png', 'slush-dog.png', 'slush-rig.json', 'park-path.webp', 'music.mp3', 'park-grass.webp',
+const CACHE = 'slush-runner-v24';
+const SHELL = ['./', 'index.html', 'app.js', 'config.js', 'manifest.json', 'title.jpg', 'logo.jpg', 'game-logo.png', 'slush-dog.png', 'slush-rig.json', 'park-path.webp', 'music-happy.mp3', 'music-edm.mp3', 'music-dark.mp3', 'park-grass.webp',
   'vendor/three.module.min.js', 'vendor/supabase.js', 'vendor/fredoka-500.woff2', 'vendor/fredoka-600.woff2', 'vendor/fredoka-700.woff2', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

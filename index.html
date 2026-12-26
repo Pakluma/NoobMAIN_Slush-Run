@@ -62,6 +62,15 @@
     .sq{flex:none;width:48px;border-radius:14px;background:linear-gradient(180deg,#1a2752,#141f42);border:1px solid var(--line2);color:var(--txt);cursor:pointer;display:grid;place-items:center}
     .sq svg{width:22px;height:22px}
     .sq.off{color:var(--mut)}
+    #musicMenu{position:absolute;z-index:60;min-width:190px;padding:8px;border-radius:16px;background:#141f42;border:1px solid var(--line2);box-shadow:0 14px 40px rgba(0,0,0,.5)}
+    #musicMenu[hidden]{display:none}
+    #musicMenu .mm-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);padding:4px 10px 6px}
+    #musicMenu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:0;border-radius:11px;background:none;color:var(--txt);font:600 16px var(--f);cursor:pointer;text-align:left;min-height:44px}
+    #musicMenu button:hover{background:#1c2b5a}
+    #musicMenu .chk{width:20px;height:20px;border-radius:50%;border:2px solid var(--line2);flex:none;display:grid;place-items:center}
+    #musicMenu button.on .chk{border-color:var(--gold);background:var(--gold)}
+    #musicMenu button.on .chk::after{content:'';width:8px;height:8px;border-radius:50%;background:#3a2600}
+    .seg4 button{padding-left:8px;padding-right:8px}
     .sq:hover{border-color:var(--twitch2)}
     @media (max-width:420px){.stat{padding:7px 9px;gap:6px;min-width:0}.stat small{font-size:10px;letter-spacing:.02em}.stat .ico{width:20px;height:20px}.sq{width:42px}}
     @media (max-width:440px){.stat.bones .ico{display:none}}
@@ -73,7 +82,7 @@
         <div class="stat bones"><svg class="ico" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><div><small>Snacks</small><b id="stBones">0</b></div></div>
         <div class="stat"><div><small>Rang</small><b id="stRank">–</b></div></div>
         <button class="sq" id="setBtn" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
-        <button class="sq" id="musicBtn" type="button" aria-label="Musik an/aus"></button>
+        <button class="sq" id="musicBtn" type="button" aria-label="Musik wählen" aria-haspopup="true" aria-expanded="false"></button>
         <button class="sq" id="muteBtn" type="button" aria-label="Soundeffekte an/aus"></button>
       </div>
 
@@ -286,7 +295,7 @@
 </nav>
 <dialog id="settings">
   <h3>Einstellungen</h3>
-  <div class="opt"><span>Musik</span><div class="seg"><button id="musOn" type="button">An</button><button id="musOff" type="button">Aus</button></div></div>
+  <div class="opt"><span>Musik</span><div class="seg seg4"><button data-track="off" type="button">Aus</button><button data-track="happy" type="button">Fröhlich</button><button data-track="edm" type="button">EDM</button><button data-track="dark" type="button">Düster</button></div></div>
   <div class="opt"><span>Soundeffekte</span><div class="seg"><button id="sndOn" type="button">An</button><button id="sndOff" type="button">Aus</button></div></div>
   <div class="opt"><span>Grafik</span><div class="seg"><button id="gfxHi" type="button">Schön</button><button id="gfxLo" type="button">Flüssig</button></div></div>
   <p class="help">„Flüssig“ schaltet Schatten aus und senkt die Auflösung – hilft auf älteren Handys.</p>
@@ -306,5 +315,12 @@
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script type="module" src="app.js"></script>
+<div id="musicMenu" role="menu" aria-label="Musik" hidden>
+  <div class="mm-title">Musik</div>
+  <button data-track="happy" type="button" role="menuitemradio"><span class="chk"></span>🐶 Fröhlich</button>
+  <button data-track="edm" type="button" role="menuitemradio"><span class="chk"></span>🎧 EDM</button>
+  <button data-track="dark" type="button" role="menuitemradio"><span class="chk"></span>🌲 Düster</button>
+  <button data-track="off" type="button" role="menuitemradio"><span class="chk"></span>🔇 Aus</button>
+</div>
 </body>
 </html>
