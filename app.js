@@ -79,7 +79,10 @@ const musicBufs = {}, musicLoads = {};
 let musicSrc = null, musicGain = null, musicTrack = null, wantMusic = false, inPlay = false;
 const MUS_ON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z"/></svg>';
 const MUS_OFF = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v10.6A3.5 3.5 0 1 0 11 17V8h7V3z" opacity=".45"/><path d="M3.3 2 2 3.3l18.7 18.7 1.3-1.3z"/></svg>';
-function audioCtx(){ actx = actx || new (window.AudioContext || window.webkitAudioContext)(); return actx; }
+function audioCtx(){
+  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; try { actx = new AC({ sampleRate: 32000 }); } catch (e) { actx = new AC(); } }
+  return actx;
+}
 function loadTrack(k){
   const ctx = audioCtx();
   return musicLoads[k] = musicLoads[k] || fetch(TRACKS[k].file).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(buf => (musicBufs[k] = buf));
@@ -823,7 +826,8 @@ function weatherStep(dt){
     hemi.intensity += 2.2 * fl;
     skyMat.uniforms.top.value.lerp(tmpC.setHex(0xb8c4ff), 0.6 * fl); skyMat.uniforms.bot.value.lerp(tmpC.setHex(0xdfe6ff), 0.6 * fl);
   }
-  $('flash').style.opacity = (0.32 * fl).toFixed(3);
+  const fe = $('flash');
+  if (fl > 0.01) { fe.style.display = 'block'; fe.style.opacity = (0.28 * fl).toFixed(3); } else if (fe.style.display !== 'none') fe.style.display = 'none';
 }
 
 // Schmetterlinge
@@ -1067,6 +1071,12 @@ function puff(x, y, n = 1, power = 1){
    ============================================================ */
 const S = { mode: 'start', dist: 0, score: 0, bonus: 0, bones: 0, speed: 8, gap: 8, lastMile: 0, overAt: 0, dusk: 0, shake: 0, flash: 0 };
 const P = { y: 0, vy: 0, ground: true, held: false, duck: false, dead: false };
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); $('glErr').style.display = 'grid';
+  // kommt die Grafik nicht von selbst zurück, Seite neu laden (Einstellungen und Rekorde bleiben gespeichert)
+  setTimeout(() => { if ($('glErr').style.display === 'grid') location.reload(); }, 2500);
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => { $('glErr').style.display = 'none'; });
 window.__S = S; window.__R = renderer; window.__P = P; window.__cam = camera; window.__dbg = { obstacles, bones, spawnBone, getObstacle, dog, W, bolt };
 
 function reset(){
@@ -1760,7 +1770,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20261226143557';
+const APP_VERSION = '20261226144124';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {

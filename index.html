@@ -102,7 +102,8 @@
         @media (max-width:720px){#hud .chip{padding:4px 8px;border-radius:11px}#hud .chip small{font-size:9px;letter-spacing:.02em}#hud .chip b{font-size:15px}}
         #hudScore.blink{animation:blink .5s steps(2) 3}
         @keyframes blink{50%{opacity:.25}}
-        #flash{position:absolute;inset:0;background:#eef3ff;opacity:0;pointer-events:none;z-index:3;mix-blend-mode:screen}
+        #flash{position:absolute;inset:0;background:#eef3ff;opacity:0;pointer-events:none;z-index:3;display:none}
+        #glErr{position:absolute;inset:0;z-index:7;display:none;place-items:center;text-align:center;padding:20px;background:rgba(10,14,32,.85);color:#fff;font-weight:600}
         #pop{position:absolute;left:0;top:0;font-size:20px;font-weight:700;color:var(--gold);text-shadow:0 2px 0 #7a4b00,0 0 10px rgba(255,200,60,.6);pointer-events:none;opacity:0;z-index:4}
         #pop.go{animation:pop .7s ease-out forwards}
         @keyframes pop{0%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-34px)}}
@@ -155,6 +156,7 @@
         <img id="gameLogo" src="game-logo.png" alt="">
         <div id="pop">+10</div>
         <div id="flash" aria-hidden="true"></div>
+        <div id="glErr" role="status">Grafik wird neu geladen …</div>
         <div id="rotateHint">↻ Handy quer halten für mehr Sicht</div>
         <button id="fsBtn" type="button" title="Vollbild (F)" aria-label="Vollbild"></button>
         <div id="overlay">
@@ -314,9 +316,9 @@
   <p class="help">Steuerung: Leertaste / ↑ / Tippen = springen (halten = höher) · ↓ / nach unten wischen = ducken · F = Vollbild</p>
 </dialog>
 
-<script src="config.js?v=20261226143557"></script>
+<script src="config.js?v=20261226144124"></script>
 <script src="vendor/supabase.js"></script>
-<script type="module" src="app.js?v=20261226143557"></script>
+<script type="module" src="app.js?v=20261226144124"></script>
 <div id="musicMenu" role="menu" aria-label="Musik" hidden>
   <div class="mm-title">Musik</div>
   <button data-track="happy" type="button" role="menuitemradio"><span class="chk"></span>🐶 Fröhlich</button>
