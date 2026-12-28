@@ -199,6 +199,19 @@ function mesh(geo, mat, o = {}){
 // Viele Einzelteile eines Objekts zu EINEM Körper + EINER Umrandung zusammenfassen
 // (spart sehr viele Zeichenaufrufe → deutlich flüssiger, besonders auf großen Bildschirmen)
 const bakeMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
+// Laub: eigenes Material, dessen Farbe sich mit der Jahreszeit ändert (Herbst orange/braun, Winter verschneit)
+const SEASON_U = { uLeafCol: { value: new THREE.Color(1, 1, 1) }, uLeafCol2: { value: new THREE.Color(1, 1, 1) }, uLeafAmt: { value: 0 } };
+const leafMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
+leafMat.onBeforeCompile = sh => {
+  sh.uniforms.uLeafCol = SEASON_U.uLeafCol; sh.uniforms.uLeafCol2 = SEASON_U.uLeafCol2; sh.uniforms.uLeafAmt = SEASON_U.uLeafAmt;
+  sh.vertexShader = 'attribute float aVary;\nvarying float vVary;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vVary = aVary;');
+  sh.fragmentShader = 'varying float vVary;\nuniform vec3 uLeafCol;\nuniform vec3 uLeafCol2;\nuniform float uLeafAmt;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    float vary = vVary;
+    vec3 tgt = mix(uLeafCol, uLeafCol2, vary * vary) * (0.5 + 0.8 * lum);
+    diffuseColor.rgb = mix(diffuseColor.rgb, tgt, uLeafAmt);`);
+};
+const leafOut = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
 const bakeOut = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
 const _bm = new THREE.Matrix4(), _bc = new THREE.Color();
 function pushGeo(list, geo, matrix, color, ao = 1){
@@ -211,30 +224,34 @@ function pushGeo(list, geo, matrix, color, ao = 1){
     const k = ao < 1 ? ao + (1.08 - ao) * Math.pow((pa[i * 3 + 1] - y0) / span, 0.8) : 1;
     col[i * 3] = color.r * k; col[i * 3 + 1] = color.g * k; col[i * 3 + 2] = color.b * k;
   }
-  list.push({ p: g.attributes.position.array, n: g.attributes.normal.array, c: col });
+  const vr = new Float32Array(n).fill(Math.random());   // ein Zufallswert je Teil (für Herbstfarben)
+  list.push({ p: g.attributes.position.array, n: g.attributes.normal.array, c: col, v: vr });
 }
 function joinGeo(list){
   let len = 0; for (const x of list) len += x.p.length;
-  const P = new Float32Array(len), N = new Float32Array(len), C = new Float32Array(len);
-  let o = 0; for (const x of list) { P.set(x.p, o); N.set(x.n, o); C.set(x.c, o); o += x.p.length; }
+  const P = new Float32Array(len), N = new Float32Array(len), C = new Float32Array(len), V = new Float32Array(len / 3);
+  let o = 0; for (const x of list) { P.set(x.p, o); N.set(x.n, o); C.set(x.c, o); V.set(x.v, o / 3); o += x.p.length; }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aVary', new THREE.BufferAttribute(V, 1));
   g.computeBoundingSphere(); return g;
 }
 function bake(src, shadow = true){
   src.updateMatrixWorld(true);
-  const body = [], outl = [], keep = [];
+  const body = [], outl = [], lbody = [], lout = [], keep = [];
   for (const ch of src.children.slice()) {
     if (!ch.isMesh || ch.isInstancedMesh || ch.userData.keep || !ch.material.isMeshToonMaterial) { keep.push(ch); continue; }
+    const isLeaf = !!(ch.children[0] && ch.children[0].material === OUT_G);
     ch.traverse(m => {
       if (!m.isMesh) return;
-      if (m === ch) pushGeo(body, m.geometry, m.matrixWorld, m.material.color, ch.userData.ao || (ch.children[0] && ch.children[0].material === OUT_G ? 0.6 : 0.84));
-      else pushGeo(outl, m.geometry, m.matrixWorld, m.material.color);
+      if (m === ch) pushGeo(isLeaf ? lbody : body, m.geometry, m.matrixWorld, m.material.color, ch.userData.ao || (isLeaf ? 0.6 : 0.84));
+      else pushGeo(isLeaf ? lout : outl, m.geometry, m.matrixWorld, m.material.color);
     });
   }
   const g = new THREE.Group();
   if (body.length) { const b = new THREE.Mesh(joinGeo(body), bakeMat); b.castShadow = shadow; g.add(b); }
+  if (lbody.length) { const b = new THREE.Mesh(joinGeo(lbody), leafMat); b.castShadow = shadow; g.add(b); }
   if (outl.length) g.add(new THREE.Mesh(joinGeo(outl), bakeOut));
+  if (lout.length) g.add(new THREE.Mesh(joinGeo(lout), leafOut));
   for (const k of keep) g.add(k);
   return g;
 }
@@ -367,6 +384,7 @@ const FRUITS = [
   { c: 0x7a3fa0, r: .1, sy: 1.15, n: 24 },   // Pflaumen
 ];
 const fruitGeo = new THREE.SphereGeometry(1, 10, 8);
+const FRUIT_MESHES = [];
 const leafTmp = new THREE.Color();
 function makeBirdhouse(){
   const g = new THREE.Group(), w = toon(0xb5753f), roof = toon(0xb83a2a);
@@ -398,7 +416,7 @@ function makeWillow(big){
   for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; g.add(mesh(drop, i % 2 ? c : c2, { p: [Math.cos(a) * 1.25, h + .75, Math.sin(a) * 1.25], s: [1, rnd(.8, 1.15), 1], out: 1.06, outMat: OUT_G })); }
   return g;
 }
-const AUTUMN = [0xe8a23a, 0xd9782a, 0xf0c24a];
+const AUTUMN = [0xf4a6c8, 0xf7c2d8, 0xe88ab8];   // Kirschblüten (färben sich im Herbst mit, im Winter verschneit)
 // kleine, hellere Laubbüschel auf der Oberfläche der großen Laubkugeln → wirkt wie einzelne Blattgruppen
 const clumpV = new THREE.Vector3();
 function addClumps(g, blobs, baseCol, per, seg = 9){
@@ -445,7 +463,7 @@ function makeTree(big, kind = 'oak'){
       d.updateMatrix(); im.setMatrixAt(k, d.matrix);
     }
     im.castShadow = false;
-    g.add(im);
+    g.add(im); FRUIT_MESHES.push(im);
   }
   return bake(g, big);
 }
@@ -464,12 +482,13 @@ for (let i = 0; i < 12; i++) {
   scene.add(t.g); trees.push(t);
 }
 // Waldkulisse: je Abschnitt viele kleine Bäume zu einem Objekt zusammengefasst (2 Zeichenaufrufe pro Abschnitt)
+const OUT_PINE = OUT_G.clone();
 function makeForestTree(g, x, z, s, kind){
   const h = rnd(1.4, 2.2) * s;
   if (kind === 'pine') {
     g.add(mesh(G.cyl(.08 * s, .12 * s, h * .5, 6), toon(0x6e4a2a), { p: [x, h * .25, z] }));
     const pc = [0x2f7a3a, 0x3a8a42, 0x2a6e36][Math.floor(Math.random() * 3)];
-    for (let k = 0; k < 3; k++) g.add(mesh(new THREE.ConeGeometry((1.1 - k * .28) * s, 1.3 * s, 8), toon(pc), { p: [x, h * .45 + k * .62 * s, z], out: 1.05, outMat: OUT_G }));
+    for (let k = 0; k < 3; k++) g.add(mesh(new THREE.ConeGeometry((1.1 - k * .28) * s, 1.3 * s, 8), toon(pc), { p: [x, h * .45 + k * .62 * s, z], out: 1.05, outMat: OUT_PINE }));   // Tannen bleiben grün
     return;
   }
   g.add(mesh(G.cyl(.09 * s, .15 * s, h, 6), toon(kind === 'birch' ? 0xefece2 : 0x7a5030), { p: [x, h / 2, z], out: 1.08 }));
@@ -651,6 +670,81 @@ addProp(makeRoses(), XMIN + 52, -3.5);
   }
   var skyline = bake(g, false); skyline.position.set(0, 0, -78); scene.add(skyline);
 }
+// Jahreszeiten-Deko hinter dem Zaun: Sommer Strand, Herbst Kürbisse und Laubhaufen, Winter Schneemänner
+const SAND = toon(0xf0d79a), SAND_D = toon(0xe2c27a);
+function makeStrandkorb(){
+  const g = new THREE.Group(), wick = toon(0xe8d6a8), stripe = [toon(0x2f7fd8), toon(0xffffff)];
+  g.add(mesh(G.box(1.3, .55, .8), wick, { p: [0, .3, 0], out: 1.04 }));
+  g.add(mesh(G.box(1.36, .1, .86), toon(0x2f7fd8), { p: [0, .6, 0] }));
+  g.add(mesh(G.box(1.3, 1.1, .12), wick, { p: [0, 1.1, -.36], out: 1.04 }));
+  for (const x of [-.63, .63]) g.add(mesh(G.box(.1, .9, .7), wick, { p: [x, 1.05, -.05], out: 1.05 }));
+  // gestreiftes Dach (halber Zylinder, blau-weiß)
+  for (let i = 0; i < 6; i++) {
+    const seg = new THREE.CylinderGeometry(.68, .68, .22, 14, 1, true, 0, Math.PI); seg.rotateZ(Math.PI / 2);
+    g.add(mesh(seg, stripe[i % 2], { p: [-.55 + i * .22, 1.6, -.05], s: [1, .62, 1] }));
+  }
+  g.add(mesh(G.box(1.1, .1, .5), toon(0xffffff), { p: [0, .66, .05] }));
+  return bake(g);
+}
+function makeParasol(col){
+  const g = new THREE.Group();
+  g.add(mesh(G.cyl(.04, .04, 2.0, 6), toon(0xffffff), { p: [0, 1.0, 0], r: [0, 0, .08] }));
+  const c = [toon(col), toon(0xffffff)];
+  for (let i = 0; i < 8; i++) g.add(mesh(new THREE.ConeGeometry(1.1, .45, 8, 1, true, i * Math.PI / 4, Math.PI / 4), c[i % 2], { p: [.08, 2.05, 0] }));
+  return bake(g, false);
+}
+function makeBeach(){
+  const g = new THREE.Group();
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(3.6, 32), new THREE.MeshLambertMaterial({ color: 0xf0d79a }));
+  sand.rotation.x = -Math.PI / 2; sand.scale.set(1.6, .8, 1); sand.position.y = .03; sand.receiveShadow = true; g.add(sand);
+  for (let i = 0; i < 18; i++) g.add(mesh(G.sph(.12, 6, 4), SAND_D, { p: [rnd(-4.5, 4.5), .04, rnd(-2, 2)], s: [rnd(1, 2.5), .25, 1], shadow: false }));
+  const k1 = makeStrandkorb(); k1.position.set(-1.6, 0, -.4); k1.rotation.y = .25; g.add(k1);
+  const k2 = makeStrandkorb(); k2.position.set(1.4, 0, -.9); k2.rotation.y = -.2; g.add(k2);
+  const p1 = makeParasol(0xe84a3a); p1.position.set(3.4, 0, .2); g.add(p1);
+  const p2 = makeParasol(0xffb020); p2.position.set(-3.6, 0, .4); g.add(p2);
+  g.add(mesh(G.box(1.0, .02, .5), toon(0xff6fa8), { p: [3.2, .06, .9], r: [0, .2, 0], shadow: false }));
+  const ball = new THREE.Group();
+  [0xff4a4a, 0xffffff, 0x2f7fd8, 0xffe14d].forEach((c, i) => ball.add(mesh(new THREE.SphereGeometry(.22, 12, 8, i * Math.PI / 2, Math.PI / 2), toon(c))));
+  ball.position.set(.2, .22, 1.0); g.add(ball);
+  return g;
+}
+function makePumpkins(){
+  const g = new THREE.Group(), O = toon(0xf08a1e), O2 = toon(0xd96f12);
+  [[0, 0, .42], [.65, .2, .3], [-.55, -.1, .34]].forEach(([x, z, r]) => {
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; g.add(mesh(G.sph(r * .62, 10, 8), i % 2 ? O : O2, { p: [x + Math.cos(a) * r * .38, r * .62, z + Math.sin(a) * r * .38], s: [.8, 1, .8], out: 1.05 })); }
+    g.add(mesh(G.cyl(.04, .06, .2, 6), toon(0x5a7a2a), { p: [x, r * 1.25, z], r: [.2, 0, .2] }));
+  });
+  return bake(g);
+}
+function makeLeafPile(){
+  const g = new THREE.Group(), cols = [0xd9782a, 0xe8a23a, 0xb8541e, 0xc99a3a];
+  for (let i = 0; i < 26; i++) g.add(mesh(G.sph(rnd(.18, .32), 7, 5), toon(cols[i % 4]), { p: [rnd(-.8, .8), rnd(.05, .35), rnd(-.5, .5)], s: [1, .45, 1], shadow: false }));
+  return bake(g, false);
+}
+function makeSnowman(){
+  const g = new THREE.Group(), Wh = toon(0xf4f8ff), K = toon(0x1e1e24);
+  g.add(mesh(G.sph(.5, 16, 12), Wh, { p: [0, .45, 0], out: 1.04 }));
+  g.add(mesh(G.sph(.36, 16, 12), Wh, { p: [0, 1.12, 0], out: 1.04 }));
+  g.add(mesh(G.sph(.26, 16, 12), Wh, { p: [0, 1.62, 0], out: 1.04 }));
+  g.add(mesh(new THREE.ConeGeometry(.05, .3, 8), toon(0xff7a1a), { p: [0, 1.62, .34], r: [Math.PI / 2, 0, 0] }));
+  for (const x of [-.09, .09]) g.add(mesh(G.sph(.035, 6, 4), K, { p: [x, 1.7, .23] }));
+  for (const y of [1.0, 1.15, 1.3]) g.add(mesh(G.sph(.04, 6, 4), K, { p: [0, y, .35] }));
+  g.add(mesh(G.cyl(.2, .2, .28, 12), K, { p: [0, 1.95, 0], out: 1.05 }));
+  g.add(mesh(G.cyl(.3, .3, .04, 12), K, { p: [0, 1.82, 0] }));
+  g.add(mesh(G.cyl(.28, .3, .1, 12), toon(0xd8233a), { p: [0, 1.4, 0] }));
+  for (const sgn of [-1, 1]) g.add(mesh(G.cyl(.025, .03, .7, 5), toon(0x6e4a2a), { p: [sgn * .55, 1.25, 0], r: [0, 0, sgn * -1.0] }));
+  return bake(g);
+}
+const seasonProps = [];   // { g, x, season }  0 Frühling, 1 Sommer, 2 Herbst, 3 Winter
+function addSeason(season, g, x, z, ry = 0){ g.position.set(x, 0, z); g.rotation.y = ry; g.visible = false; scene.add(g); seasonProps.push({ g, x, season }); }
+addSeason(1, makeBeach(), XMIN + 12, -5.4); addSeason(1, makeBeach(), XMIN + 44, -5.6, .1);
+addSeason(2, makePumpkins(), XMIN + 8, -3.3, .2); addSeason(2, makeLeafPile(), XMIN + 19, -3.4); addSeason(2, makePumpkins(), XMIN + 33, -3.2, -.3); addSeason(2, makeLeafPile(), XMIN + 47, -3.5); addSeason(2, makeLeafPile(), XMIN + 58, -3.0);
+addSeason(3, makeSnowman(), XMIN + 10, -3.6, .3); addSeason(3, makeSnowman(), XMIN + 31, -3.8, -.2); addSeason(3, makeSnowman(), XMIN + 52, -3.5, .1);
+// Herbstlaub auf Weg und Wiese
+const groundLeaves = instRow(new THREE.CircleGeometry(.1, 6), toon(0xffffff), 140, SPAN / 140, (i, x) => ({ x: x + rnd(0, .45), y: .06, z: i % 3 ? rnd(-1.3, 1.3) : rnd(1.5, 3), rx: -Math.PI / 2, ry: 0, sx: rnd(.8, 1.4), sy: rnd(.5, .8), sz: 1 }));
+for (let i = 0; i < 140; i++) groundLeaves.setColorAt(i, new THREE.Color([0xd9782a, 0xe8a23a, 0xb8541e, 0xc99a3a, 0x9a5a2a][i % 5]));
+groundLeaves.visible = false;
+
 // Hügel
 const hills = [];
 for (let i = 0; i < 7; i++) {
@@ -698,10 +792,45 @@ function setLampLight(k){
 }
 const W = { rain: 0, storm: 0, lastNight: 0, flash: 0, next: 6, boltT: 0 };
 const STORM_TOP = new THREE.Color(0x141826), STORM_BOT = new THREE.Color(0x2c3346);
+// Jahreszeiten: Tag 1 Frühling, Tag 2 Sommer, Tag 3 Herbst, Tag 4 Winter, dann von vorn. Wechsel immer mitten in der Nacht.
+const SEASONS = [
+  { name: 'Frühling 🌸', leaf: [1, 1, 1], leaf2: [1, 1, 1], leafAmt: 0,   skyT: 0x2f86ea, skyB: 0xc4e8ff, sun: 1.0,  snow: 0, tint: [1, 1, 1],    flowers: 1, fall: .25, fallCols: [0x6fbf3f, 0xffb6d0, 0xc9e04a] },
+  { name: 'Sommer ☀️',   leaf: [.26, .66, .12], leaf2: [.36, .78, .16], leafAmt: .22, skyT: 0x1d6fe6, skyB: 0xa6dcff, sun: 1.25, snow: 0, tint: [1, 1, .93],  flowers: 1, fall: .1,  fallCols: [0x6fbf3f, 0x8fd04a, 0x6fbf3f] },
+  { name: 'Herbst 🍂',   leaf: [.9, .26, .05], leaf2: [1, .66, .08], leafAmt: .92, skyT: 0x4a82c4, skyB: 0xf0dcc0, sun: 0.95, snow: 0, tint: [1, .86, .62], flowers: 0, fall: 1,   fallCols: [0xd9782a, 0xe8a23a, 0xb8541e] },
+  { name: 'Winter ❄️',   leaf: [1.05, 1.08, 1.15], leaf2: [1.1, 1.12, 1.18], leafAmt: .8, skyT: 0x7aa2d6, skyB: 0xe4edf7, sun: 0.85, snow: 1, tint: [.55, .58, .64], flowers: 0, fall: 0, fallCols: [0xffffff, 0xffffff, 0xffffff] }
+];
+const SEA = { cur: -1, snowAmt: 0, sun: 1, skyT: new THREE.Color(0x2f86ea), skyB: new THREE.Color(0xc4e8ff) };
+const _ca = new THREE.Color(), _cb = new THREE.Color();
+const lerpArr = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function applySeason(blk, night, u){
+  const day = night ? (blk - 1) / 2 : blk / 2;
+  const sa = ((day % 4) + 4) % 4, sb = night ? (sa + 1) % 4 : sa, t = night ? sm(0.38, 0.62, u) : 0;
+  const A = SEASONS[sa], B = SEASONS[sb];
+  const lc = lerpArr(A.leaf, B.leaf, t), la = A.leafAmt + (B.leafAmt - A.leafAmt) * t;
+  const lc2 = lerpArr(A.leaf2, B.leaf2, t);
+  SEASON_U.uLeafCol.value.setRGB(lc[0], lc[1], lc[2]); SEASON_U.uLeafCol2.value.setRGB(lc2[0], lc2[1], lc2[2]); SEASON_U.uLeafAmt.value = la;
+  leafOut.color.setRGB(1, 1, 1).lerp(_ca.setRGB(lc[0] * .75, lc[1] * .75, lc[2] * .75), la * .7);
+  const snow = A.snow + (B.snow - A.snow) * t, tint = lerpArr(A.tint, B.tint, t);
+  ground.material.color.setRGB(tint[0], tint[1], tint[2]); ground.material.emissive.setRGB(.6, .64, .7).multiplyScalar(snow * .62);
+  path.material.color.setRGB(1 - .25 * snow, 1 - .22 * snow, 1 - .18 * snow); path.material.emissive.setRGB(.55, .58, .64).multiplyScalar(snow * .4);
+  SEA.snowAmt = snow; SEA.sun = A.sun + (B.sun - A.sun) * t;
+  SEA.skyT.setHex(A.skyT).lerp(_cb.setHex(B.skyT), t); SEA.skyB.setHex(A.skyB).lerp(_cb.setHex(B.skyB), t);
+  const cur = t < .5 ? sa : sb;
+  if (cur !== SEA.cur) {
+    SEA.cur = cur; const C = SEASONS[cur];
+    for (const d of seasonProps) d.g.visible = d.season === cur;
+    groundLeaves.visible = cur === 2; flowers.visible = !!C.flowers;
+    tufts.visible = cur !== 3; daisies.visible = hearts.visible = cur < 2; clover.visible = cur !== 3;
+    for (const f of FRUIT_MESHES) f.visible = cur === 1 || cur === 2;
+    leaves.forEach((l, i) => { l.visible = i < Math.round(leaves.length * C.fall); l.material.color.setHex(C.fallCols[i % 3]); });
+  }
+  return cur;
+}
 function updateCycle(){
   const blk = Math.floor(S.score / 1000), night = blk % 2 === 1;
-  if (blk !== cyc.blk) { if (S.mode === 'play' && blk > cyc.blk) showPop(night ? 'Gute Nacht! 🌙' : 'Guten Morgen! ☀️'); cyc.blk = blk; }
   const u = 0.06 + 0.88 * ((S.score % 1000) / 1000);   // Fortschritt im aktuellen 1000er-Block: links → rechts
+  const season = applySeason(blk, night, u);
+  if (blk !== cyc.blk) { if (S.mode === 'play' && blk > cyc.blk) showPop(night ? 'Gute Nacht! 🌙' : 'Guten Morgen! ' + SEASONS[season].name); cyc.blk = blk; }
   const h = Math.sin(Math.PI * u);                      // Höhe am Himmel
   const lit = sm(0.2, 0.62, h);                         // 0 = Dämmerung, 1 = voller Tag / volle Nacht
   // Position von Sonne/Mond im Bild
@@ -719,6 +848,7 @@ function updateCycle(){
   W.storm = nightNo >= 3 ? ramp : 0;
   if (nightNo !== W.lastNight) { if (S.mode === 'play' && nightNo === 2) setTimeout(() => showPop('Es fängt an zu regnen … 🌧️'), 2200); if (S.mode === 'play' && nightNo >= 3) setTimeout(() => showPop('Ein Sturm zieht auf! ⛈️'), 2200); W.lastNight = nightNo; }
   // Himmel & Licht
+  SKY.top.copy(SEA.skyT); SKY.bot.copy(SEA.skyB);
   const tgt = night ? NIGHT : SKY;
   skyMat.uniforms.top.value.copy(SUNSET.top).lerp(tgt.top, lit).lerp(STORM_TOP, 0.55 * W.storm + 0.2 * W.rain);
   skyMat.uniforms.bot.value.copy(SUNSET.bot).lerp(tgt.bot, lit).lerp(STORM_BOT, 0.5 * W.storm + 0.25 * W.rain);
@@ -735,7 +865,7 @@ function updateCycle(){
     setLampLight(1);
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(0.74, 0.8, 1.0), lit);
   } else {
-    sun.color.setHex(0xffb070).lerp(tmpC.setHex(0xfff0d2), lit); sun.intensity = 1.4 + 1.1 * lit;
+    sun.color.setHex(0xffb070).lerp(tmpC.setHex(0xfff0d2), lit); sun.intensity = (1.4 + 1.1 * lit) * SEA.sun;
     hemi.color.setHex(0xe2f4ff); hemi.intensity = 1.0 + 0.35 * lit;
     cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0xffffff), lit);
     // Laternen gehen schon in der Abenddämmerung an (Ende des Tages) und morgens erst langsam aus
@@ -792,13 +922,14 @@ function thunder(){
   } catch (e) {}
 }
 function weatherStep(dt){
-  const amt = W.rain, n = Math.floor(RAIN_N * amt * (gfxLow ? 0.5 : 1));
+  const snowing = W.rain < 0.02 && SEA.snowAmt > 0.3;
+  const amt = snowing ? 0.7 * SEA.snowAmt : W.rain, n = Math.floor(RAIN_N * amt * (gfxLow ? 0.5 : 1));
   rain.visible = n > 0;
   if (n > 0) {
-    const cx = camera.position.x, vy = 17 + 6 * W.storm, vx = -(2 + 7 * W.storm), len = 0.32 + 0.3 * W.storm;
+    const cx = camera.position.x, vy = snowing ? 1.4 : 17 + 6 * W.storm, vx = snowing ? -0.8 : -(2 + 7 * W.storm), len = snowing ? 0.07 : 0.32 + 0.3 * W.storm;
     const lx = vx / vy * len;
     for (let i = 0; i < n; i++) {
-      let y = rainSeed[i * 3 + 1] - vy * dt; let x = rainSeed[i * 3] + (vx + S.speed * (S.mode === 'play' ? -0.15 : 0)) * dt;
+      let y = rainSeed[i * 3 + 1] - vy * dt; let x = rainSeed[i * 3] + (vx + (snowing ? Math.sin(performance.now() * .001 + i) * .6 : 0) + S.speed * (S.mode === 'play' ? -0.15 : 0)) * dt;
       if (y < 0) { y += 10; x = Math.random() * 30 - 12; }
       if (x < -14) x += 30;
       rainSeed[i * 3] = x; rainSeed[i * 3 + 1] = y;
@@ -807,9 +938,9 @@ function weatherStep(dt){
       rainPos[o + 3] = wx - lx; rainPos[o + 4] = y + len; rainPos[o + 5] = z;
     }
     rainGeo.setDrawRange(0, n * 2); rainGeo.attributes.position.needsUpdate = true;
-    rainMat.opacity = 0.28 + 0.27 * W.storm;
+    rainMat.opacity = snowing ? 0.9 : 0.28 + 0.27 * W.storm; rainMat.color.setHex(snowing ? 0xffffff : 0xbcd0ff);
   }
-  rainSound(S.mode === 'play' && !muted ? 0.035 * amt + 0.03 * W.storm : 0);
+  rainSound(S.mode === 'play' && !muted && !snowing ? 0.035 * amt + 0.03 * W.storm : 0);
   // Blitze nur im Sturm
   if (W.storm > 0.4 && S.mode === 'play') {
     W.next -= dt;
@@ -841,7 +972,7 @@ for (let i = 0; i < 3; i++) {
 // fallende Blätter
 const leaves = [];
 const leafGeo = new THREE.PlaneGeometry(0.16, 0.09);
-for (let i = 0; i < 16; i++) {
+for (let i = 0; i < 60; i++) {
   const l = new THREE.Mesh(leafGeo, new THREE.MeshLambertMaterial({ color: [0x6fbf3f, 0xe0902f, 0xc9b13a][i % 3], side: THREE.DoubleSide }));
   l.position.set(rnd(-6, 18), rnd(0, 6), rnd(-4, 2)); l.userData = { v: rnd(.4, .9), s: rnd(1, 3) }; scene.add(l); leaves.push(l);
 }
@@ -1202,6 +1333,8 @@ function update(dt){
   for (const d of decos) { d.x -= move; if (d.x < XMIN) d.x += SPAN; d.g.position.x = d.x; }
   for (const d of forest) { d.x -= move; if (d.x < XMIN - FW - 2) d.x += SPAN; d.g.position.x = d.x; }
   for (const d of props) { d.x -= move; if (d.x < XMIN - 6) d.x += SPAN + 6; d.g.position.x = d.x; }
+  for (const d of seasonProps) { d.x -= move; if (d.x < XMIN - 6) d.x += SPAN + 6; d.g.position.x = d.x; }
+  if (groundLeaves.visible) updRow(groundLeaves, move);
   skyline.position.x -= move * 0.04; if (skyline.position.x < -60) skyline.position.x += 60;
   for (const h of hills) { h.position.x -= move * 0.12; if (h.position.x < -60) h.position.x += 182; }
   for (const c of clouds) { c.position.x -= move * 0.05 + dt * 0.25; if (c.position.x < -45) c.position.x += 119; }
@@ -1214,7 +1347,7 @@ function update(dt){
   for (const l of leaves) {
     const u = l.userData; l.position.y -= u.v * dt; l.position.x -= move * 0.9 + dt * 0.6;
     l.rotation.x += dt * u.s; l.rotation.y += dt * u.s * .7;
-    if (l.position.y < 0.05 || l.position.x < -8) { l.position.set(rnd(0, 20), rnd(3, 6), rnd(-4, 2)); }
+    if (l.position.y < 0.05 || l.position.x < -8) { l.position.set(rnd(-4, 22), rnd(3, 7), rnd(-4, 2.5)); }
   }
   for (const d of dust) {
     if (!d.visible) continue;
@@ -1769,7 +1902,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20261226144547';
+const APP_VERSION = '20261228204907';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {
