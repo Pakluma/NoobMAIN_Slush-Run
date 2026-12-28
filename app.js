@@ -790,7 +790,7 @@ function setLampLight(k){
   lampMat.emissive.setHex(0x6b5a10).lerp(tmpC.setHex(0xffd27a), k);
   glowMat.opacity = k; poolMat.opacity = 0.85 * k; beamMat.opacity = 0.14 * k;
 }
-const W = { rain: 0, storm: 0, lastNight: 0, flash: 0, next: 6, boltT: 0 };
+const W = { rain: 0, storm: 0, chaos: 0, lastNight: 0, flash: 0, next: 6, boltT: 0 };
 const STORM_TOP = new THREE.Color(0x141826), STORM_BOT = new THREE.Color(0x2c3346);
 // Jahreszeiten: Tag 1 Frühling, Tag 2 Sommer, Tag 3 Herbst, Tag 4 Winter, dann von vorn. Wechsel immer mitten in der Nacht.
 const SEASONS = [
@@ -846,14 +846,17 @@ function updateCycle(){
   const nightNo = night ? (blk + 1) / 2 : 0, ramp = sm(0.06, 0.2, u) * (1 - sm(0.84, 0.94, u));
   W.rain = nightNo >= 3 ? ramp : nightNo === 2 ? 0.45 * ramp : 0;
   W.storm = nightNo >= 3 ? ramp : 0;
-  if (nightNo !== W.lastNight) { if (S.mode === 'play' && nightNo === 2) setTimeout(() => showPop('Es fängt an zu regnen … 🌧️'), 2200); if (S.mode === 'play' && nightNo >= 3) setTimeout(() => showPop('Ein Sturm zieht auf! ⛈️'), 2200); W.lastNight = nightNo; }
+  // jede weitere Sturmnacht wird heftiger: 3. Nacht = 0, ab der 7. Nacht volles Chaos
+  W.chaos = nightNo >= 3 ? Math.min(1, (nightNo - 3) / 4) * ramp : 0;
+  if (nightNo !== W.lastNight) { if (S.mode === 'play' && nightNo === 2) setTimeout(() => showPop('Es fängt an zu regnen … 🌧️'), 2200); if (S.mode === 'play' && nightNo === 3) setTimeout(() => showPop('Ein Sturm zieht auf! ⛈️'), 2200); if (S.mode === 'play' && nightNo > 3) setTimeout(() => showPop(nightNo >= 7 ? 'Unwetter! Halt dich fest! 🌪️' : 'Der Sturm wird stärker! ⛈️'), 2200); W.lastNight = nightNo; }
   // Himmel & Licht
   SKY.top.copy(SEA.skyT); SKY.bot.copy(SEA.skyB);
   const tgt = night ? NIGHT : SKY;
-  skyMat.uniforms.top.value.copy(SUNSET.top).lerp(tgt.top, lit).lerp(STORM_TOP, 0.55 * W.storm + 0.2 * W.rain);
+  skyMat.uniforms.top.value.copy(SUNSET.top).lerp(tgt.top, lit).lerp(STORM_TOP, Math.min(1, 0.55 * W.storm + 0.2 * W.rain + 0.3 * W.chaos));
   skyMat.uniforms.bot.value.copy(SUNSET.bot).lerp(tgt.bot, lit).lerp(STORM_BOT, 0.5 * W.storm + 0.25 * W.rain);
   scene.fog.color.copy(skyMat.uniforms.bot.value);
-  scene.fog.near = 34 - 16 * W.rain; scene.fog.far = 120 - 62 * W.rain;
+  // Nebel: Regen nimmt Sicht, jede weitere Sturmnacht noch mehr (bleibt aber spielbar)
+  scene.fog.near = 34 - 16 * W.rain - 10 * W.chaos; scene.fog.far = 120 - 62 * W.rain - 30 * W.chaos;
   starMat.opacity *= 1 - 0.92 * Math.min(1, W.rain * 1.6);
   body.material.opacity *= 1 - 0.75 * Math.min(1, W.rain * 1.6);
   sun.position.set(-10 + 20 * u, 6 + 9 * h, 10);
@@ -861,7 +864,7 @@ function updateCycle(){
     sun.color.setHex(0xffb070).lerp(tmpC.setHex(0x8ea4ff), lit); sun.intensity = 1.3 - 0.6 * lit;
     hemi.color.setHex(0xe2f4ff).lerp(tmpC.setHex(0x6b7ad0), lit); hemi.intensity = 1.0 - 0.42 * lit;
     cloudMat.color.setHex(0xffd2c4).lerp(tmpC.setHex(0x6f76ad), lit).lerp(tmpC.setHex(0x3a3f55), W.storm * 0.8);
-    hemi.intensity *= 1 - 0.22 * W.rain;
+    hemi.intensity *= 1 - 0.22 * W.rain - 0.12 * W.chaos;
     setLampLight(1);
     cyc.dog.setRGB(1, 0.9, 0.82).lerp(tmpC.setRGB(0.74, 0.8, 1.0), lit);
   } else {
@@ -876,7 +879,7 @@ function updateCycle(){
 }
 
 // Regen: viele kurze Striche, die mit der Kamera mitwandern
-const RAIN_N = 1400;
+const RAIN_N = 2000;
 const rainPos = new Float32Array(RAIN_N * 6), rainSeed = new Float32Array(RAIN_N * 3);
 for (let i = 0; i < RAIN_N; i++) { rainSeed[i * 3] = Math.random() * 30 - 12; rainSeed[i * 3 + 1] = Math.random() * 10; rainSeed[i * 3 + 2] = Math.random() * 12 - 7; }
 const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
@@ -923,10 +926,10 @@ function thunder(){
 }
 function weatherStep(dt){
   const snowing = W.rain < 0.02 && SEA.snowAmt > 0.3;
-  const amt = snowing ? 0.7 * SEA.snowAmt : W.rain, n = Math.floor(RAIN_N * amt * (gfxLow ? 0.5 : 1));
+  const amt = snowing ? 0.5 * SEA.snowAmt : W.rain * (0.7 + 0.3 * W.chaos), n = Math.floor(RAIN_N * amt * (gfxLow ? 0.5 : 1));
   rain.visible = n > 0;
   if (n > 0) {
-    const cx = camera.position.x, vy = snowing ? 1.4 : 17 + 6 * W.storm, vx = snowing ? -0.8 : -(2 + 7 * W.storm), len = snowing ? 0.07 : 0.32 + 0.3 * W.storm;
+    const cx = camera.position.x, vy = snowing ? 1.4 : 17 + 6 * W.storm + 5 * W.chaos, vx = snowing ? -0.8 : -(2 + 7 * W.storm + 8 * W.chaos), len = snowing ? 0.07 : 0.32 + 0.3 * W.storm + 0.2 * W.chaos;
     const lx = vx / vy * len;
     for (let i = 0; i < n; i++) {
       let y = rainSeed[i * 3 + 1] - vy * dt; let x = rainSeed[i * 3] + (vx + (snowing ? Math.sin(performance.now() * .001 + i) * .6 : 0) + S.speed * (S.mode === 'play' ? -0.15 : 0)) * dt;
@@ -945,8 +948,9 @@ function weatherStep(dt){
   if (W.storm > 0.4 && S.mode === 'play') {
     W.next -= dt;
     if (W.next <= 0) {
-      W.next = rnd(4, 9); W.flash = 1; W.boltT = 0.22; makeBolt();
+      W.next = rnd(4, 9) / (1 + 1.6 * W.chaos); W.flash = 1; W.boltT = 0.22; makeBolt();
       setTimeout(thunder, rnd(350, 1400));
+      if (Math.random() < 0.4 * W.chaos) setTimeout(() => { W.flash = 1; W.boltT = 0.18; makeBolt(); }, rnd(250, 500));
     }
   }
   W.flash = Math.max(0, W.flash - dt * 3.2);
@@ -1345,7 +1349,7 @@ function update(dt){
     const f = Math.sin(now * 22 + u.ph) * 0.9; u.wl.rotation.x = f; u.wr.rotation.x = -f;
   }
   for (const l of leaves) {
-    const u = l.userData; l.position.y -= u.v * dt; l.position.x -= move * 0.9 + dt * 0.6;
+    const u = l.userData; l.position.y -= u.v * dt * (1 + W.storm); l.position.x -= move * 0.9 + dt * (0.6 + 6 * W.storm + 6 * W.chaos);
     l.rotation.x += dt * u.s; l.rotation.y += dt * u.s * .7;
     if (l.position.y < 0.05 || l.position.x < -8) { l.position.set(rnd(-4, 22), rnd(3, 7), rnd(-4, 2.5)); }
   }
@@ -1902,7 +1906,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20261228204907';
+const APP_VERSION = '20261228205258';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {

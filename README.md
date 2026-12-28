@@ -84,7 +84,7 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 - Springen: Leertaste / ↑ / W / Tippen (gedrückt halten = höher springen)
 - Musik: Noten-Knopf oben → Fröhlich, EDM, Düster oder Aus (eigene Kompositionen, nahtlose Loops). Lautsprecher-Knopf = Soundeffekte.
 - Goldene Snacks einsammeln: je +10 Punkte. Sie hängen oft im Bogen über Hindernissen oder unter Vögeln.
-- Tag & Nacht: Alle 1000 Punkte wechseln Tag und Nacht. 1. Nacht ruhig, 2. Nacht leichter Regen, ab der 3. Nacht Sturm mit Blitz und Donner.
+- Tag & Nacht: Alle 1000 Punkte wechseln Tag und Nacht. 1. Nacht ruhig, 2. Nacht leichter Regen, ab der 3. Nacht Sturm mit Blitz und Donner, der mit jeder weiteren Nacht heftiger und nebliger wird (volle Stärke ab der 7. Nacht).
 - Jahreszeiten: Tag 1 Frühling (Kirschblüten), Tag 2 Sommer (Strandkörbe), Tag 3 Herbst (Laub, Kürbisse), Tag 4 Winter (Schnee, Schneemänner), dann von vorn. Gewechselt wird mitten in der Nacht. Sonne bzw. Mond wandern von links nach rechts über den Himmel –
   daran sieht man, wie weit es bis zum nächsten Wechsel ist. Morgen- und Abendrot, nachts Sterne und leuchtende Laternen.
 - Das Tempo steigt langsam an und nähert sich einer Höchstgeschwindigkeit – schwerer, aber nie unfair.
