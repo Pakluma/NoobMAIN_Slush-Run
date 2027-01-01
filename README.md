@@ -138,3 +138,10 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 - Am Ende schickt es nur die Aufzeichnung an die Edge Function `submit-run`. Die spielt die Runde mit `sim.js` nach und trägt nur das Ergebnis ein, das dabei wirklich herauskommt.
 - Spieler können Punkte nicht mehr direkt eintragen (`submit_score` ist gesperrt, `record_score` und `claim_run` darf nur der Server).
 - **Nach jeder Änderung an `sim.js`:** `VERSION` erhöhen und `supabase/functions/submit-run/sim.js` durch die neue Datei ersetzen und die Funktion neu hochladen.
+
+## Admin-Bereich (nur Pakluma)
+
+- Der Schild-Knopf neben den Einstellungen erscheint nur für das Twitch-Konto „Pakluma“. Die Rechte hängen an dessen fester Konto-ID und werden bei jeder Aktion auf dem Server geprüft (`_is_admin()`).
+- **Verdacht:** Jede Runde, die beim Nachspielen nicht stimmt, landet in `cheat_log`. Neue Fälle melden sich in der App per Hinweis und Zähler am Schild. Pro Fall: Verwarnen, Sperren, Ignorieren.
+- **Spieler:** Punkte, Snacks, IRL-Schritte oder alles für den aktuellen Monat zurücksetzen, verwarnen, sperren, entsperren.
+- Verwarnte sehen beim nächsten Öffnen einen Hinweis. Gesperrte verschwinden aus allen Bestenlisten, können keine Runden oder Schritte mehr eintragen und sehen einen Sperr-Hinweis im Profil.

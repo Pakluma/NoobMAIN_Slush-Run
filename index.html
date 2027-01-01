@@ -81,6 +81,7 @@
         <div class="stat"><div><small>Punkte</small><b id="stScore">0</b></div></div>
         <div class="stat bones"><svg class="ico" viewBox="0 0 26 16" aria-hidden="true"><path fill="#ffc83d" stroke="#8a5a00" stroke-width="1.6" d="M5 4.5a3 3 0 1 1 3-3.2h10a3 3 0 1 1 3 3.2 3 3 0 1 1-3 3.2H8a3 3 0 1 1-3-3.2z" transform="translate(0 4)"/></svg><div><small>Snacks</small><b id="stBones">0</b></div></div>
         <div class="stat"><div><small>Rang</small><b id="stRank">–</b></div></div>
+        <button class="sq" id="adminBtn" type="button" aria-label="Admin-Bereich" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm-1 14-4-4 1.4-1.4 2.6 2.6 5.6-5.6L18 9z"/></svg><span class="badge" id="adminBadge" hidden>0</span></button>
         <button class="sq" id="setBtn" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
         <button class="sq" id="musicBtn" type="button" aria-label="Musik wählen" aria-haspopup="true" aria-expanded="false"></button>
         <button class="sq" id="muteBtn" type="button" aria-label="Soundeffekte an/aus"></button>
@@ -256,6 +257,7 @@
         </div>
         <div class="dots"><i id="dot0" class="on"></i><i id="dot1"></i><i id="dot2"></i></div>
         <div class="lbfoot">
+          <p class="bannote" id="banNote" hidden></p>
           <div id="loginBox"></div>
           <div id="lbStatus"></div>
         </div>
@@ -289,12 +291,60 @@
   .dlg-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
   .btn2{border:1px solid var(--line2);background:#1a2752;color:var(--txt);border-radius:12px;padding:11px;font-size:15px;font-weight:600;cursor:pointer;min-height:44px}
   .help{font-size:13px;color:var(--mut);line-height:1.5;margin:10px 0 0}
+  /* Admin-Bereich (nur Pakluma) */
+  #adminBtn{position:relative;color:#ffb04a}
+  .badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#ff3b5c;color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid var(--bg)}
+  dialog.wide{width:min(96vw,600px);max-height:88vh;overflow:auto}
+  .adm-tabs{display:grid;grid-template-columns:1fr 1fr;margin-bottom:12px}
+  .adm-tabs button{flex:1}
+  .adm-search{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.3);color:var(--txt);font:inherit;font-size:15px;margin-bottom:10px}
+  .adm-card{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:rgba(0,0,0,.18)}
+  .adm-card.banned{border-color:#7a2a3a;background:rgba(120,20,40,.18)}
+  .adm-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .adm-head b{font-size:17px}
+  .adm-head small,.adm-info{color:var(--mut);font-size:13px}
+  .adm-info{margin:6px 0 8px;line-height:1.45}
+  .adm-info em{font-style:normal;color:var(--gold)}
+  .chipr{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;margin:2px 4px 0 0;background:rgba(255,255,255,.08)}
+  .chipr.w{background:rgba(255,176,74,.18);color:#ffc27a}
+  .chipr.b{background:rgba(255,59,92,.2);color:#ff8ea2}
+  .adm-btns{display:flex;flex-wrap:wrap;gap:6px}
+  .adm-btns button{border:1px solid var(--line2);background:#1a2752;color:var(--txt);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:36px}
+  .adm-btns button.warn{border-color:#8a5a1a;background:#3a2a12;color:#ffc27a}
+  .adm-btns button.ban{border-color:#8a2238;background:#3a1220;color:#ff8ea2}
+  .adm-btns button.ok{border-color:#2a6a4a;background:#12302a;color:#8ee0b0}
+  .adm-empty{color:var(--mut);text-align:center;padding:20px 0}
+  #askText{width:100%;box-sizing:border-box;min-height:96px;padding:10px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.3);color:var(--txt);font:inherit;font-size:15px;resize:vertical}
+  #warnDlg h3{color:#ffc27a}
+  #warnMsg{font-size:16px;line-height:1.5;white-space:pre-wrap}
+  .bannote{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,59,92,.15);border:1px solid #8a2238;color:#ffb3c0;font-size:14px;line-height:1.45}
+  #toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);z-index:100;background:#3a1220;border:1px solid #ff3b5c;color:#fff;padding:12px 16px;border-radius:14px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:transform .35s;cursor:pointer;max-width:92vw}
+  #toast.show{transform:translate(-50%,0)}
 </style>
 <nav class="bottom" aria-label="Navigation">
   <button id="navPlay" class="on" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h10a5 5 0 0 1 4.9 6l-.9 4.4a2.6 2.6 0 0 1-4.4 1.3L14.2 15H9.8l-2.4 2.7A2.6 2.6 0 0 1 3 16.4L2.1 12A5 5 0 0 1 7 6zm1 3v2H6v2h2v2h2v-2h2v-2h-2V9zm8 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>Spielen</button>
   <button id="navBoard" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3z"/></svg>Bestenliste</button>
   <button id="navProfile" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>Profil</button>
 </nav>
+<dialog id="admin" class="wide">
+  <h3>Admin-Bereich</h3>
+  <div class="seg adm-tabs"><button id="admTabSus" type="button" class="on">Verdacht</button><button id="admTabPl" type="button">Spieler</button></div>
+  <div id="admBody"></div>
+  <div class="dlg-actions"><button class="btn2" id="admReload" type="button">Aktualisieren</button><button class="btn2" id="admClose" type="button">Schließen</button></div>
+</dialog>
+<dialog id="askDlg">
+  <h3 id="askTitle"></h3>
+  <p class="help" id="askHint" style="margin:0 0 10px"></p>
+  <textarea id="askText" maxlength="500"></textarea>
+  <div class="dlg-actions"><button class="btn2" id="askOk" type="button">OK</button><button class="btn2" id="askCancel" type="button">Abbrechen</button></div>
+</dialog>
+<dialog id="warnDlg">
+  <h3>⚠️ Verwarnung</h3>
+  <p id="warnMsg"></p>
+  <p class="help">von Pakluma · Wer beim Mogeln erwischt wird, kann für die Bestenliste gesperrt werden.</p>
+  <div class="dlg-actions"><button class="btn2" id="warnOk" type="button">Verstanden</button></div>
+</dialog>
+<div id="toast" role="status"></div>
 <dialog id="settings">
   <h3>Einstellungen</h3>
   <div class="opt"><span>Musik</span><div class="seg seg4"><button data-track="off" type="button">Aus</button><button data-track="happy" type="button">Fröhlich</button><button data-track="edm" type="button">EDM</button><button data-track="dark" type="button">Düster</button></div></div>
@@ -314,9 +364,9 @@
   <p class="help">Steuerung: Leertaste / ↑ / Tippen = springen (halten = höher) · ↓ / nach unten wischen = ducken · F = Vollbild</p>
 </dialog>
 
-<script src="config.js?v=20270101004544"></script>
+<script src="config.js?v=20270101011653"></script>
 <script src="vendor/supabase.js"></script>
-<script type="module" src="app.js?v=20270101004544"></script>
+<script type="module" src="app.js?v=20270101011653"></script>
 <div id="musicMenu" role="menu" aria-label="Musik" hidden>
   <div class="mm-title">Musik</div>
   <button data-track="happy" type="button" role="menuitemradio"><span class="chk"></span>🐶 Fröhlich</button>

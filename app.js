@@ -1236,6 +1236,7 @@ function start(){
   currentRun = null; const my = ++gameNo;
   // Der Server schickt eine Runden-ID und einen Startwert, aus dem sich alle Hindernisse und Snacks ergeben
   if (ONLINE && session) sb.rpc('start_run').then(({ data, error }) => {
+    if (error && /gesperrt/.test(error.message || '')) { myStatus.banned = true; showBan(); }
     if (error || !data || my !== gameNo || S.mode !== 'play') return;
     if (sim.step > SIM.SEED_LIMIT - 30) return;   // kam zu spät an – diese Runde wird nicht gewertet
     currentRun = data.id; pendingSeed = data.seed;
@@ -1525,6 +1526,7 @@ function gameOver(){
   setTimeout(() => showOverlay('over', newRec), 350);
   renderAccount(); renderLocalBoard();
   submit(S.score, S.bones);
+  setTimeout(nextWarning, 1200);
 }
 $('overlay').addEventListener('click', e => { if (!e.target.closest('button') || e.target.closest('#ovPlay')) start(); });
 
@@ -1851,7 +1853,167 @@ async function loadBoard(){
     $('lbStatus').textContent = 'Bestenliste nicht erreichbar.';
   } finally { clearTimeout(timer); loading = false; if (reloadPending) { reloadPending = false; loadBoard(); } }
 }
-async function onSession(s){ session = s; await loadMyBest(); renderAccount(); loadBoard(); if (s) syncSteps(false); }
+
+/* ============================================================
+   Verwarnungen, Sperren und Admin-Bereich (Admin = nur Pakluma; der Server prüft jede Aktion)
+   ============================================================ */
+let myStatus = { admin: false, banned: false, open: 0, warnings: [] }, lastOpen = null, warnQueue = [], warnShown = new Set();
+const openDlg = d => { if (d.open) return; if (d.showModal) d.showModal(); else d.setAttribute('open', ''); };
+const closeDlg = d => { if (d.close) d.close(); else d.removeAttribute('open'); };
+let toastT = 0;
+function toast(text, onClick){
+  const t = $('toast'); t.textContent = text; t.classList.add('show');
+  t.onclick = () => { t.classList.remove('show'); if (onClick) onClick(); };
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 7000);
+}
+function showBan(){
+  const n = $('banNote');
+  n.hidden = !myStatus.banned;
+  if (myStatus.banned) n.textContent = '⛔ Dein Konto ist für die Bestenliste gesperrt' + (myStatus.reason ? ' (Grund: ' + myStatus.reason + ')' : '') + '. Du kannst weiter spielen, aber deine Punkte werden nicht mehr gewertet.';
+}
+async function loadStatus(){
+  if (!ONLINE || !session) { myStatus = { admin: false, banned: false, open: 0, warnings: [] }; lastOpen = null; $('adminBtn').hidden = true; showBan(); return; }
+  const { data, error } = await sb.rpc('my_status');
+  if (error || !data) return;
+  myStatus = data; showBan();
+  $('adminBtn').hidden = !data.admin;
+  if (data.admin) {
+    const b = $('adminBadge'); b.hidden = !data.open; b.textContent = data.open > 99 ? '99+' : data.open;
+    if (lastOpen !== null && data.open > lastOpen) toast('🚩 Neuer Mogel-Verdacht (' + data.open + ' offen) – hier tippen zum Ansehen', openAdmin);
+    lastOpen = data.open;
+    if ($('admin').open && admTab === 'sus' && lastOpen !== null) {} // offene Liste wird über „Aktualisieren“ neu geladen
+  }
+  for (const w of data.warnings || []) if (!warnShown.has(w.id)) { warnShown.add(w.id); warnQueue.push(w); }
+  nextWarning();
+}
+function nextWarning(){
+  if ($('warnDlg').open || !warnQueue.length || S.mode === 'play') return;
+  const w = warnQueue[0];
+  $('warnMsg').textContent = w.text;
+  openDlg($('warnDlg'));
+}
+$('warnOk').onclick = async () => {
+  const w = warnQueue.shift(); closeDlg($('warnDlg'));
+  if (w) await sb.rpc('ack_warning', { p_id: w.id });
+  setTimeout(nextWarning, 300);
+};
+
+// kleines Eingabe-/Bestätigungsfenster (funktioniert auch in der App, wo prompt() nicht geht)
+function ask(title, hint, text){
+  return new Promise(res => {
+    $('askTitle').textContent = title; $('askHint').textContent = hint || '';
+    const ta = $('askText'); ta.hidden = text == null; ta.value = text || '';
+    const done = v => { closeDlg($('askDlg')); $('askOk').onclick = $('askCancel').onclick = null; res(v); };
+    $('askOk').onclick = () => done(text == null ? true : ta.value.trim());
+    $('askCancel').onclick = () => done(null);
+    $('askDlg').oncancel = () => done(null);
+    openDlg($('askDlg'));
+    if (text != null) setTimeout(() => ta.focus(), 50);
+  });
+}
+
+const WARN_TEXT = 'Bei einer deiner Runden ist uns etwas Ungewöhnliches aufgefallen. Bitte spiel fair – wenn das noch einmal passiert, wird dein Konto für die Bestenliste gesperrt.';
+let admTab = 'sus', admData = null, admFilter = '';
+async function openAdmin(){ openDlg($('admin')); await loadAdmin(); }
+async function loadAdmin(){
+  const body = $('admBody'); body.textContent = ''; body.appendChild(el('p', 'adm-empty', 'Lädt …'));
+  const { data, error } = await sb.rpc('admin_overview');
+  if (error) { body.textContent = ''; body.appendChild(el('p', 'adm-empty', 'Fehler: ' + error.message)); return; }
+  admData = data; renderAdmin();
+  lastOpen = data.suspects.length; const b = $('adminBadge'); b.hidden = !lastOpen; b.textContent = lastOpen;
+}
+const fmtTime = t => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function btn(label, cls, fn){ const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; }
+async function admCall(fn, args, okText){
+  const { error } = await sb.rpc(fn, args);
+  if (error) { toast('Fehler: ' + error.message); return false; }
+  if (okText) toast('✅ ' + okText);
+  await loadAdmin(); loadBoard(); return true;
+}
+async function doWarn(uid, name, caseId){
+  const t = await ask('Verwarnung an ' + name, 'Diesen Text sieht ' + name + ' beim nächsten Öffnen des Spiels.', WARN_TEXT);
+  if (t) admCall('admin_warn', { p_user: uid, p_text: t, p_case: caseId || null }, name + ' wurde verwarnt');
+}
+async function doBan(uid, name, caseId){
+  const r = await ask(name + ' sperren?', 'Gesperrte verschwinden aus allen Bestenlisten und können keine Punkte mehr eintragen. Entsperren geht jederzeit. Grund (sieht ' + name + '):', 'Mogeln');
+  if (r !== null) admCall('admin_ban', { p_user: uid, p_reason: r || 'Mogeln', p_case: caseId || null }, name + ' ist gesperrt');
+}
+async function doReset(uid, name, what){
+  const label = { score: 'die Punkte', bones: 'die Snacks', steps: 'die IRL-Schritte', all: 'Punkte, Snacks und IRL-Schritte' }[what];
+  const ok = await ask('Zurücksetzen?', label.charAt(0).toUpperCase() + label.slice(1) + ' von ' + name + ' für diesen Monat auf 0 setzen? Das lässt sich nicht rückgängig machen.');
+  if (ok) admCall('admin_reset', { p_user: uid, p_what: what }, label.charAt(0).toUpperCase() + label.slice(1) + ' von ' + name + ' zurückgesetzt');
+}
+function renderAdmin(){
+  $('admTabSus').classList.toggle('on', admTab === 'sus'); $('admTabPl').classList.toggle('on', admTab === 'pl');
+  $('admTabSus').textContent = 'Verdacht' + (admData && admData.suspects.length ? ' (' + admData.suspects.length + ')' : '');
+  const body = $('admBody'); body.textContent = '';
+  if (!admData) return;
+  if (admTab === 'sus') {
+    if (!admData.suspects.length) { body.appendChild(el('p', 'adm-empty', 'Keine offenen Verdachtsfälle. 👍')); return; }
+    for (const c of admData.suspects) {
+      const card = el('div', 'adm-card'), head = el('div', 'adm-head');
+      head.appendChild(el('b', null, c.name || '?')); head.appendChild(el('small', null, fmtTime(c.at)));
+      card.appendChild(head);
+      const info = el('div', 'adm-info');
+      info.appendChild(el('div', null, c.reason));
+      if (c.claimed != null) info.appendChild(el('div', null, 'Gemeldet: ' + fmtN(c.claimed) + ' Punkte · ' + fmtN(c.cb) + ' Snacks'));
+      if (c.verified != null) info.appendChild(el('div', null, 'Nachgespielt: ' + fmtN(c.verified) + ' Punkte · ' + fmtN(c.vb) + ' Snacks'));
+      if (c.secs) info.appendChild(el('div', null, 'Angebliche Rundendauer: ' + Math.floor(c.secs / 60) + ':' + String(c.secs % 60).padStart(2, '0') + ' min'));
+      card.appendChild(info);
+      const chips = el('div');
+      if (c.warns) chips.appendChild(el('span', 'chipr w', '⚠️ schon ' + c.warns + '× verwarnt'));
+      if (c.banned) chips.appendChild(el('span', 'chipr b', 'gesperrt'));
+      if (chips.childNodes.length) card.appendChild(chips);
+      const bt = el('div', 'adm-btns'); bt.style.marginTop = '8px';
+      bt.appendChild(btn('⚠️ Verwarnen', 'warn', () => doWarn(c.user_id, c.name, c.id)));
+      if (!c.banned) bt.appendChild(btn('⛔ Sperren', 'ban', () => doBan(c.user_id, c.name, c.id)));
+      bt.appendChild(btn('Ignorieren', '', () => admCall('admin_dismiss', { p_case: c.id }, 'Fall erledigt')));
+      card.appendChild(bt); body.appendChild(card);
+    }
+  } else {
+    const inp = el('input', 'adm-search'); inp.placeholder = 'Spieler suchen …'; inp.value = admFilter;
+    inp.oninput = () => { admFilter = inp.value; renderPlayers(list); };
+    body.appendChild(inp);
+    const list = el('div'); body.appendChild(list); renderPlayers(list);
+  }
+}
+function renderPlayers(list){
+  list.textContent = '';
+  const f = admFilter.trim().toLowerCase();
+  const rows = admData.players.filter(p => !f || (p.name || '').toLowerCase().includes(f));
+  if (!rows.length) { list.appendChild(el('p', 'adm-empty', 'Kein Spieler gefunden.')); return; }
+  for (const p of rows) {
+    const me = session && p.user_id === session.user.id;
+    const card = el('div', 'adm-card' + (p.banned ? ' banned' : '')), head = el('div', 'adm-head');
+    head.appendChild(el('b', null, p.name + (me ? ' (du)' : '')));
+    card.appendChild(head);
+    card.appendChild(el('div', 'adm-info', 'Diesen Monat: ' + fmtN(p.score) + ' Punkte · ' + fmtN(p.bones) + ' Snacks · ' + fmtN(p.steps) + ' IRL-Schritte'));
+    const chips = el('div');
+    if (p.warns) chips.appendChild(el('span', 'chipr w', '⚠️ ' + p.warns + '× verwarnt'));
+    if (p.flags) chips.appendChild(el('span', 'chipr', '🚩 ' + p.flags + '× Verdacht'));
+    if (p.banned) chips.appendChild(el('span', 'chipr b', '⛔ gesperrt' + (p.ban_reason ? ': ' + p.ban_reason : '')));
+    if (chips.childNodes.length) { chips.style.marginBottom = '8px'; card.appendChild(chips); }
+    const bt = el('div', 'adm-btns');
+    bt.appendChild(btn('Punkte ↺', '', () => doReset(p.user_id, p.name, 'score')));
+    bt.appendChild(btn('Snacks ↺', '', () => doReset(p.user_id, p.name, 'bones')));
+    bt.appendChild(btn('Schritte ↺', '', () => doReset(p.user_id, p.name, 'steps')));
+    bt.appendChild(btn('Alles ↺', '', () => doReset(p.user_id, p.name, 'all')));
+    if (!me) {
+      bt.appendChild(btn('⚠️ Verwarnen', 'warn', () => doWarn(p.user_id, p.name)));
+      if (p.banned) bt.appendChild(btn('Entsperren', 'ok', async () => { if (await ask(p.name + ' entsperren?', p.name + ' erscheint wieder in der Bestenliste und kann wieder Punkte eintragen.')) admCall('admin_unban', { p_user: p.user_id }, p.name + ' ist entsperrt'); }));
+      else bt.appendChild(btn('⛔ Sperren', 'ban', () => doBan(p.user_id, p.name)));
+    }
+    card.appendChild(bt); list.appendChild(card);
+  }
+}
+$('adminBtn').onclick = openAdmin;
+window.__adm = { show(d, tab){ admData = d; admTab = tab; openDlg($('admin')); renderAdmin(); }, warn(t){ warnQueue.push({ id: -1, text: t }); nextWarning(); } };
+$('admClose').onclick = () => closeDlg($('admin'));
+$('admReload').onclick = loadAdmin;
+$('admTabSus').onclick = () => { admTab = 'sus'; renderAdmin(); };
+$('admTabPl').onclick = () => { admTab = 'pl'; renderAdmin(); };
+
+async function onSession(s){ session = s; await loadMyBest(); renderAccount(); loadBoard(); loadStatus(); if (s) syncSteps(false); }
 $('catScore').onclick = () => setCat('score');
 $('catBones').onclick = () => setCat('bones');
 $('catSteps').onclick = () => setCat('steps');
@@ -1864,7 +2026,7 @@ if (ONLINE) {
     if (document.hidden || S.mode === 'play') return;
     const cur = months().cur;
     if (cur !== lastMonth) { lastMonth = cur; await loadMyBest(); renderAccount(); }
-    loadBoard();
+    loadBoard(); loadStatus();
   }, 30000);
 } else { renderAccount(); loadBoard(); }
 
@@ -1918,7 +2080,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20270101004544';
+const APP_VERSION = '20270101011653';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {
