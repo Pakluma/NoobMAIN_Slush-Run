@@ -130,3 +130,11 @@ haben alle sofort die neue Version – ohne neue APK. Die App braucht dafür Int
 - Den **service_role Key** und das **Twitch Client Secret** niemals in Dateien, Chat oder Stream zeigen.
   Der *anon* Key in `config.js` darf öffentlich sein – er erlaubt nur, was oben erlaubt ist.
 - Beim Streamen das Supabase-Dashboard nicht zeigen.
+
+## Schutz der Bestenliste (Replay-Prüfung)
+
+- Jede Runde bekommt vom Server eine Runden-ID und einen Startwert. Daraus ergeben sich alle Hindernisse und Snacks.
+- Das Spiel rechnet in festen Schritten (120 pro Sekunde) und zeichnet jeden Tipp bzw. jede Taste mit Schritt-Nummer auf.
+- Am Ende schickt es nur die Aufzeichnung an die Edge Function `submit-run`. Die spielt die Runde mit `sim.js` nach und trägt nur das Ergebnis ein, das dabei wirklich herauskommt.
+- Spieler können Punkte nicht mehr direkt eintragen (`submit_score` ist gesperrt, `record_score` und `claim_run` darf nur der Server).
+- **Nach jeder Änderung an `sim.js`:** `VERSION` erhöhen und `supabase/functions/submit-run/sim.js` durch die neue Datei ersetzen und die Funktion neu hochladen.

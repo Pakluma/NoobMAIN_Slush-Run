@@ -1,5 +1,7 @@
 // NoobMAIN Slush Runner – 3D-Laufspiel mit Slush, dem Jack Russell
 import * as THREE from './vendor/three.module.min.js';
+// Spielregeln (identisch auf dem Server, der jede Runde nachprüft) – gleiche Version wie app.js laden
+const SIM = await import('./sim.js' + new URL(import.meta.url).search);
 
 const $ = id => document.getElementById(id);
 
@@ -1178,7 +1180,7 @@ const bonePool = [];
 function spawnBone(x, y){
   const b = bonePool.pop() || makeBone();
   b.x = x; b.y = y; b.t = rnd(0, 6); b.g.visible = true; b.g.position.set(x, y, 0);
-  scene.add(b.g); bones.push(b);
+  scene.add(b.g); bones.push(b); return b;
 }
 const obsPool = {};
 function getObstacle(type){
@@ -1211,11 +1213,16 @@ renderer.domElement.addEventListener('webglcontextlost', e => {
   setTimeout(() => { if ($('glErr').style.display === 'grid') location.reload(); }, 2500);
 });
 renderer.domElement.addEventListener('webglcontextrestored', () => { $('glErr').style.display = 'none'; });
-window.__S = S; window.__R = renderer; window.__P = P; window.__cam = camera; window.__dbg = { obstacles, bones, spawnBone, getObstacle, dog, W, bolt };
+window.__S = S; window.__R = renderer; window.__P = P; window.__cam = camera; window.__dbg = { obstacles, bones, spawnBone, getObstacle, dog, W, bolt, sim: () => sim, rec: () => rec };
 
+// Regel-Zustand der laufenden Runde + Aufzeichnung der Eingaben (für die Prüfung auf dem Server)
+let sim = SIM.createSim(), simAcc = 0, lastRD = 0, inputQ = [], rec = [], pendingSeed = null, gameNo = 0;
+const meshById = new Map();
 function reset(){
   Object.assign(S, { dist: 0, score: 0, bonus: 0, bones: 0, speed: 8, gap: 9, lastMile: 0, dusk: 0, shake: 0, flash: 0 });
   Object.assign(P, { y: 0, vy: 0, ground: true, held: false, duck: false, dead: false });
+  sim = SIM.createSim(); simAcc = 0; lastRD = 0; inputQ = []; rec = []; pendingSeed = null;
+  meshById.clear();
   while (obstacles.length) freeObstacle(obstacles.pop());
   while (bones.length) { const b = bones.pop(); scene.remove(b.g); bonePool.push(b); }
 }
@@ -1226,14 +1233,19 @@ function start(){
   inPlay = true; startMusic();
   $('overlay').classList.add('hide'); $('hud').classList.remove('hide');
   if (actx && actx.state === 'suspended') actx.resume();
-  currentRun = null;
-  if (ONLINE && session) sb.rpc('start_run').then(({ data, error }) => { if (!error && S.mode === 'play') currentRun = data; });
+  currentRun = null; const my = ++gameNo;
+  // Der Server schickt eine Runden-ID und einen Startwert, aus dem sich alle Hindernisse und Snacks ergeben
+  if (ONLINE && session) sb.rpc('start_run').then(({ data, error }) => {
+    if (error || !data || my !== gameNo || S.mode !== 'play') return;
+    if (sim.step > SIM.SEED_LIMIT - 30) return;   // kam zu spät an – diese Runde wird nicht gewertet
+    currentRun = data.id; pendingSeed = data.seed;
+  });
 }
 function jump(){
   if (S.mode !== 'play') { start(); return; }
-  if (P.ground && !P.duck) { P.vy = 8.4; P.ground = false; P.held = true; sfx.jump(); puff(0.2, 0, 3, 1.4); }
+  inputQ.push(1);
 }
-const release = () => { P.held = false; };
+const release = () => { if (S.mode === 'play') inputQ.push(2); };
 const setDuck = () => { P.duck = false; }; // Ducken gibt es nicht mehr
 
 // Eingabe
@@ -1256,29 +1268,45 @@ const endTouch = () => { touchY = null; release(); if (touchDucked) setDuck(fals
 stage.addEventListener('pointerup', endTouch);
 stage.addEventListener('pointercancel', endTouch);
 
-function spawn(){
-  const sc = S.score, types = ['hydrant', 'bush', 'log', 'hydrant', 'bin', 'cone'];
-  if (sc > 120) types.push('hurdle', 'planter');
-  if (sc > 150) types.push('fence', 'bush', 'log');
-  if (sc > 230) types.push('birdMid', 'birdLow', 'birdHigh', 'birdMid');
-  const type = types[Math.floor(Math.random() * types.length)];
-  const o = getObstacle(type);
-  o.x = 19; o.g.position.set(o.x, o.y0, 0); o.g.rotation.y = type.startsWith('bird') ? Math.PI : ['hydrant', 'bin', 'bush', 'cone'].includes(type) ? rnd(-.4, .4) : 0;   // Zaun, Stamm, Hürde, Kasten stehen exakt quer
-  obstacles.push(o);
-  // Snacks: Bogen über Bodenhindernisse und mittlere Vögel (hoch springen), Reihe unter hoch fliegenden Vögeln (einfach drunter durch)
-  const r = Math.random();
-  if (!type.startsWith('bird') && r < 0.35) { [[-1.0, 1.25], [0, 1.85], [1.0, 1.25]].forEach(([dx, y]) => spawnBone(o.x + dx, y)); }
-  else if (type === 'birdMid' && r < 0.4) { [[-1.0, 1.7], [0, 2.05], [1.0, 1.7]].forEach(([dx, y]) => spawnBone(o.x + dx, y)); }
-  else if (type === 'birdHigh' && r < 0.6) { [-.7, 0, .7].forEach(dx => spawnBone(o.x + dx, 0.45)); }
-  else if (r > 0.82) { [0, .8, 1.6].forEach(dx => spawnBone(o.x + 5.5 + dx, 0.55)); }
-  S.gap = S.speed * 0.85 + 4 + rnd(0, S.speed * 0.65) + o.w;
+function syncS(){ S.dist = sim.dist; S.score = sim.score; S.bonus = sim.bonus; S.bones = sim.bones; S.speed = sim.speed; }
+// ein fester Rechenschritt: Eingaben anwenden (und aufzeichnen), Regeln rechnen, Ton/Effekte auslösen
+function simTick(){
+  if (pendingSeed !== null && !sim.seeded) SIM.setSeed(sim, pendingSeed);
+  while (inputQ.length) { const k = inputQ.shift(); rec.push(sim.step, k); if (k === 1) SIM.press(sim); else SIM.release(sim); }
+  SIM.step(sim);
+  for (const e of sim.ev) {
+    if (e[0] === 'jump') { sfx.jump(); puff(0.2, 0, 3, 1.4); }
+    else if (e[0] === 'land') puff(0.1, 0, 4, 1.6);
+    else if (e[0] === 'snack') { S.bonus = sim.bonus; S.bones = sim.bones; sfx.bone(); showPop('+10'); }
+    else if (e[0] === 'die') { syncS(); P.y = sim.y; P.vy = sim.vy; gameOver(); }
+  }
+  sim.ev.length = 0;
 }
-function dogBoxes(){
-  const pad = 0.07, y = P.y;
-  if (P.duck && P.ground) return [[-0.5, y + 0.05, 0.62, y + 0.6], [0.5, y + 0.3, 0.98, y + 0.72]].map(b => [b[0] + pad, b[1] + pad, b[2] - pad, b[3] - pad]);
-  return [[-0.5, y + 0.1, 0.56, y + 0.9], [0.42, y + 0.72, 0.9, y + 1.2]].map(b => [b[0] + pad, b[1] + pad, b[2] - pad, b[3] - pad]);
+const FLAT_ROT = ['hydrant', 'bin', 'bush', 'cone'];
+// 3D-Modelle an den Regel-Zustand anpassen (weich zwischen zwei Rechenschritten)
+function syncWorld(a, dt){
+  const ids = new Set();
+  for (const o of sim.obs) {
+    ids.add(o.id);
+    let m = meshById.get(o.id);
+    if (!m) {
+      m = getObstacle(o.type); m.sid = o.id; meshById.set(o.id, m); obstacles.push(m);
+      m.g.rotation.y = o.type.startsWith('bird') ? Math.PI : FLAT_ROT.includes(o.type) ? rnd(-.4, .4) : 0;   // Zaun, Stamm, Hürde, Kasten stehen exakt quer
+      m.g.position.set(o.x, m.y0, 0);
+    }
+    m.x = o.px + (o.x - o.px) * a; m.g.position.x = m.x;
+    if (m.g.userData.wings) { const f = Math.sin(performance.now() / 70) * 0.7; m.g.userData.wings.forEach(w => w.pv.rotation.x = f * w.s); m.g.position.y = m.y0 + Math.sin(performance.now() / 160) * 0.04; }
+  }
+  for (const b of sim.snacks) {
+    ids.add(b.id);
+    let m = meshById.get(b.id);
+    if (!m) { m = spawnBone(b.x, b.y); m.sid = b.id; meshById.set(b.id, m); }
+    m.x = b.px + (b.x - b.px) * a; m.t += dt;
+    m.g.position.set(m.x, m.y + Math.sin(m.t * 3) * 0.06, 0); m.inner.rotation.y += dt * 3;
+  }
+  for (let i = obstacles.length - 1; i >= 0; i--) if (!ids.has(obstacles[i].sid)) { meshById.delete(obstacles[i].sid); freeObstacle(obstacles[i]); obstacles.splice(i, 1); }
+  for (let i = bones.length - 1; i >= 0; i--) if (!ids.has(bones[i].sid)) { const m = bones[i]; meshById.delete(m.sid); scene.remove(m.g); bonePool.push(m); bones.splice(i, 1); }
 }
-const hits = (a, x0, y0, x1, y1) => a[0] < x1 && a[2] > x0 && a[1] < y1 && a[3] > y0;
 
 function showPop(text){
   const p = $('pop'); p.textContent = text;
@@ -1290,38 +1318,16 @@ function showPop(text){
 function update(dt){
   let move = 0;
   if (S.mode === 'play') {
-    move = S.speed * dt; S.dist += move;
-    const run = Math.floor(S.dist * 1.25);
-    S.score = run + S.bonus;
-    S.speed = 8 + 9 * (1 - Math.exp(-run / 1800));   // wird langsam schneller, aber nie zu schnell
+    simAcc += dt;
+    while (simAcc >= SIM.DT && S.mode === 'play') { simAcc -= SIM.DT; simTick(); }
+    const a = S.mode === 'play' ? Math.min(1, simAcc / SIM.DT) : 1;
+    const rd = sim.pdist + (sim.dist - sim.pdist) * a;
+    move = rd - lastRD; lastRD = rd;
+    syncS();
+    if (S.mode === 'play') { P.y = sim.py + (sim.y - sim.py) * a; P.vy = sim.vy; P.ground = sim.ground; }
     const mile = Math.floor(S.score / 100);
     if (mile > S.lastMile) { S.lastMile = mile; S.flash = 1; sfx.point(); const h = $('hudScore'); h.classList.remove('blink'); void h.offsetWidth; h.classList.add('blink'); }
-    // Physik
-    if (!P.ground) {
-      let g = (P.held && P.vy > 0) ? 17 : 34; if (P.duck) g += 45;
-      P.vy -= g * dt; P.y += P.vy * dt;
-      if (P.y <= 0) { P.y = 0; P.vy = 0; P.ground = true; puff(0.1, 0, 4, 1.6); }
-    }
-    S.gap -= move; if (S.gap <= 0) spawn();
-    const boxes = dogBoxes();
-    for (let i = obstacles.length - 1; i >= 0; i--) {
-      const o = obstacles[i];
-      o.x -= move * (o.type.startsWith('bird') ? 1.12 : 1);
-      o.g.position.x = o.x;
-      if (o.g.userData.wings) { const f = Math.sin(performance.now() / 70) * 0.7; o.g.userData.wings.forEach(w => w.pv.rotation.x = f * w.s); o.g.position.y = o.y0 + Math.sin(performance.now() / 160) * 0.04; }
-      if (o.x < -8) { freeObstacle(o); obstacles.splice(i, 1); continue; }
-      const x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, y0 = o.y0, y1 = o.y0 + o.h;
-      if (boxes.some(b => hits(b, x0, y0, x1, y1))) { gameOver(); break; }
-    }
-    for (let i = bones.length - 1; i >= 0; i--) {
-      const b = bones[i]; b.x -= move; b.t += dt;
-      b.g.position.set(b.x, b.y + Math.sin(b.t * 3) * 0.06, 0); b.inner.rotation.y += dt * 3;
-      if (b.x < -8) { scene.remove(b.g); bonePool.push(b); bones.splice(i, 1); continue; }
-      if (S.mode === 'play' && boxes.some(bx => hits(bx, b.x - .3, b.y - .2, b.x + .3, b.y + .2))) {
-        S.bonus += 10; S.bones += 1; sfx.bone(); showPop('+10');
-        scene.remove(b.g); bonePool.push(b); bones.splice(i, 1);
-      }
-    }
+    syncWorld(a, dt);
     // Staub beim Rennen
     dustT -= dt; if (P.ground && dustT <= 0) { dustT = 0.09; puff(-0.35, 0, 1); }
   } else if (S.mode === 'start') {
@@ -1719,12 +1725,18 @@ async function stepsOff(){
   renderAccount();
 }
 // Jede Runde wird gemeldet: Punkte zählen als Bestwert, Snacks werden im Monat addiert
+// Jede Runde wird gemeldet: Der Server spielt sie mit den aufgezeichneten Eingaben nach und wertet nur, was dabei herauskommt
 async function submit(score, bonesN){
   const run = currentRun; currentRun = null;
-  if (!ONLINE || !session || !run || (score <= 0 && bonesN <= 0)) return;
-  const { data, error } = await sb.rpc('submit_score', { p_run: run, p_score: score, p_bones: bonesN });
-  if (error) { $('lbStatus').textContent = 'Punkte konnten nicht gespeichert werden: ' + error.message.replace(/Knochen/g, 'Snack'); return; }
-  myServerBest = Math.max(myServerBest, +data || 0);
+  if (!ONLINE || !session || !run || !sim.seeded || (score <= 0 && bonesN <= 0)) return;
+  const body = { run, v: SIM.VERSION, seedAt: sim.seedAt, steps: sim.step, inputs: rec.slice(), score, bones: bonesN };
+  const { data, error } = await sb.functions.invoke('submit-run', { body });
+  if (error) {
+    let msg = error.message || 'Fehler';
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (_) {}
+    $('lbStatus').textContent = 'Punkte konnten nicht gespeichert werden: ' + msg; return;
+  }
+  myServerBest = Math.max(myServerBest, +(data && data.best) || 0);
   await loadMyBest(); renderAccount(); loadBoard();
 }
 let myRank = 0, myBones = 0, myBoneRank = 0;
@@ -1906,7 +1918,7 @@ if (IS_APP) {
    ============================================================ */
 let topLevel = true; try { topLevel = window.top === window; } catch (_) { topLevel = false; }
 // Neue Version sofort laden (GitHub Pages lässt Dateien sonst bis zu 10 Minuten zwischenspeichern)
-const APP_VERSION = '20261228205258';
+const APP_VERSION = '20270101004544';
 async function checkVersion(){
   if (location.protocol !== 'https:' || S.mode === 'play') return;
   try {
